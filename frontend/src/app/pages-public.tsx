@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react"
 import { useLocation, useParams } from "react-router"
-import { Link, Navigate, useNavigate, useTenantSlug } from "./tenant-router"
+import { Link, Navigate, useNavigate, useTenantBase, useTenantSlug } from "./tenant-router"
 import { APP_HOST, ApiError, api, auth, errorMessage, hasSession } from "./api"
 import { tenantApi } from "./tenant"
 import {
@@ -450,6 +450,7 @@ function useEnterTenant() {
   const { login, toast } = useApp()
   const navigate = useNavigate()
   const slug = useTenantSlug()!
+  const base = useTenantBase()
   const location = useLocation()
   const from = (location.state as { from?: string } | null)?.from
 
@@ -464,7 +465,7 @@ function useEnterTenant() {
     login(role, name, slug)
     toast(`Welcome, ${name.split(" ")[0] || "back"}!`)
     const home = homeFor(role) // "/admin" or "/app" (slug-prefixed by the router wrapper)
-    const target = from && from.startsWith(`/${slug}${home}`) ? from : home
+    const target = from && from.startsWith(`${base}${home}`) ? from : home
     navigate(target, { replace: true })
     return { outcome: "entered" }
   }

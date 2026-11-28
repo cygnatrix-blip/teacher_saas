@@ -9,8 +9,11 @@
  *   "/#courses"    → "/sayanclasses#courses"
  * Platform paths ("/platform/…", "/teacher-signup") and relative paths are left alone,
  * and outside a /:slug route nothing changes.
+ *
+ * On an institute's OWN domain (sayanj.me) its pages live at "/" (no slug in the URL):
+ * the slug comes from DomainTenantContext and paths are not prefixed.
  */
-import { forwardRef, type ComponentProps } from "react"
+import { createContext, forwardRef, useContext, type ComponentProps } from "react"
 import {
   Link as RRLink,
   NavLink as RRNavLink,
@@ -23,8 +26,20 @@ import {
 
 const TENANT_SECTIONS = new Set(["", "login", "signup", "join", "app", "admin", "courses"])
 
+/** Set on an institute's own domain: that institute's slug. */
+export const DomainTenantContext = createContext<string | null>(null)
+
 export function useTenantSlug(): string | undefined {
-  return useParams().slug
+  const domainSlug = useContext(DomainTenantContext)
+  const pathSlug = useParams().slug
+  return domainSlug ?? pathSlug
+}
+
+/** URL prefix of the institute's pages: "/<slug>" on Classora, "" on its own domain. */
+export function useTenantBase(): string {
+  const domainSlug = useContext(DomainTenantContext)
+  const slug = useTenantSlug()
+  return domainSlug || !slug ? "" : `/${slug}`
 }
 
 export function tenantPath(slug: string | undefined, to: string): string {
@@ -36,8 +51,9 @@ export function tenantPath(slug: string | undefined, to: string): string {
 }
 
 function useResolve() {
+  const onOwnDomain = useContext(DomainTenantContext) !== null
   const slug = useTenantSlug()
-  return (to: To): To => (typeof to === "string" ? tenantPath(slug, to) : to)
+  return (to: To): To => (typeof to === "string" && !onOwnDomain ? tenantPath(slug, to) : to)
 }
 
 export const Link = forwardRef<HTMLAnchorElement, ComponentProps<typeof RRLink>>(function Link(

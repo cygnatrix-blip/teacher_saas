@@ -4,10 +4,11 @@
  * so the existing landing/login/app/admin pages render that teacher's real data.
  */
 import { useContext, useEffect, useState } from "react"
-import { Outlet, useLocation, useNavigate, useParams } from "react-router"
+import { Outlet, useLocation, useNavigate } from "react-router"
 import { ApiError, api, errorMessage } from "./api"
 import type { Course, SiteContent, Tenant } from "./data"
 import { AppContext, Logo } from "./ui"
+import { DomainTenantContext, useTenantSlug } from "./tenant-router"
 
 /** Calls a tenant-scoped endpoint: /api/v1/t/<slug>/... */
 export const tenantApi = <T,>(slug: string, method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE", path: string, body?: unknown) =>
@@ -104,7 +105,8 @@ export function toTenant(s: PublicSite): Tenant {
 type LoadState = { status: "loading" } | { status: "ready"; tenant: Tenant } | { status: "missing" } | { status: "error"; message: string }
 
 export function TenantRoute() {
-  const { slug = "" } = useParams()
+  const slug = useTenantSlug() ?? ""
+  const onOwnDomain = useContext(DomainTenantContext) !== null
   const parent = useContext(AppContext)
   const navigate = useNavigate()
   const location = useLocation()
@@ -117,7 +119,7 @@ export function TenantRoute() {
       .then((site) => {
         if (cancelled) return
         // Old slug: the API followed the 308 to the new one → update the address bar.
-        if (site.tenant.slug !== slug) {
+        if (site.tenant.slug !== slug && !onOwnDomain) {
           navigate(location.pathname.replace(`/${slug}`, `/${site.tenant.slug}`) + location.hash, { replace: true })
           return
         }

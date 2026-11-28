@@ -1,4 +1,7 @@
-import { Navigate, createBrowserRouter } from "react-router"
+import { useEffect } from "react"
+import { Navigate, createBrowserRouter, type RouteObject } from "react-router"
+import { APP_URL } from "./api"
+import { DomainTenantContext } from "./tenant-router"
 import {
   AdminLayout,
   AppLayout,
@@ -67,7 +70,8 @@ import { AdminTeam } from "./pages-team"
  *   /:slug/admin/*            teacher area
  * Static segments always win over /:slug, and the backend reserves them as slugs.
  */
-export const router = createBrowserRouter([
+export const createMainRouter = () =>
+  createBrowserRouter([
   {
     Component: AppProvider,
     ErrorBoundary: RouteError,
@@ -101,10 +105,48 @@ export const router = createBrowserRouter([
       },
 
       // ── A teacher's site ──────────────────────────────────────────────
-      {
-        path: ":slug",
-        Component: TenantRoute,
-        children: [
+      { path: ":slug", Component: TenantRoute, children: tenantPages() },
+      { path: "*", Component: NotFound },
+    ],
+  },
+])
+
+/**
+ * An institute's own domain (sayanj.me): the same pages at "/" instead of "/<slug>".
+ * Classora's own pages (sign-up, console) live only on the main site.
+ */
+export const createDomainRouter = (slug: string) =>
+  createBrowserRouter([
+    {
+      Component: AppProvider,
+      ErrorBoundary: RouteError,
+      children: [
+        { path: "platform/*", Component: ToMainSite },
+        { path: "teacher-signup", Component: ToMainSite },
+        {
+          path: "/",
+          element: (
+            <DomainTenantContext.Provider value={slug}>
+              <TenantRoute />
+            </DomainTenantContext.Provider>
+          ),
+          children: tenantPages(),
+        },
+      ],
+    },
+  ])
+
+/** Sends Classora's own pages back to the main site, e.g. sayanj.me/platform/login. */
+function ToMainSite() {
+  useEffect(() => {
+    window.location.replace(`${APP_URL}${window.location.pathname}${window.location.search}`)
+  }, [])
+  return null
+}
+
+/** Every page of a teacher's site, relative to its root. */
+function tenantPages(): RouteObject[] {
+  return [
           {
             Component: PublicLayout,
             children: [
@@ -168,10 +210,6 @@ export const router = createBrowserRouter([
               },
             ],
           },
-          { path: "*", Component: NotFound },
-        ],
-      },
-      { path: "*", Component: NotFound },
-    ],
-  },
-])
+    { path: "*", Component: NotFound },
+  ]
+}
