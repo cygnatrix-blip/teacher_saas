@@ -2801,7 +2801,7 @@ interface DomainRow {
   isPrimary: boolean
   sslStatus: string
   problem: string | null
-  dns: { records: { type: string; name: string; value: string; purpose: string }[]; notes: string[] } | null
+  dns: { zone?: string; records: { type: string; name: string; host?: string; value: string; purpose: string }[]; notes: string[] } | null
 }
 
 export function AdminSettings() {
@@ -3025,13 +3025,19 @@ export function AdminSettings() {
                           <span>
                             <strong>{r.type}</strong>
                           </span>
-                          <span>{r.name}</span>
+                          <span>
+                            <code>{r.host ?? r.name}</code>
+                            {r.host && r.host !== r.name && <small className="dns-fullname">= {r.name}</small>}
+                          </span>
                           <span>
                             <code>{r.value}</code>
                           </span>
                           <span className="inline-note">{r.purpose}</span>
                         </div>
                       ))}
+                      <small className="inline-note">
+                        In your DNS panel’s “Host” field type only the short part shown (like <code>{d.dns.records[0]?.host ?? "@"}</code>), not the full name.
+                      </small>
                     </div>
                   )}
                 </div>

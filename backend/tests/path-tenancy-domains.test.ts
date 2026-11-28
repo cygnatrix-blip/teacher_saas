@@ -221,6 +221,24 @@ describe('custom domain lifecycle', () => {
     expect(r?.checkError).toContain('198.51.100.7');
   });
 
+  it('shows the short Host to type, and spots the "domain typed twice" mistake', async () => {
+    const T = await createTenant('pro');
+    const domain = `twice-${uid()}.co.in`;
+    const [apex, www] = (await addDomain(T, domain)).json().items;
+    expect(apex.dns.zone).toBe(domain);
+    expect(apex.dns.records).toEqual(expect.arrayContaining([expect.objectContaining({ type: 'TXT', host: '_classora-challenge' }), expect.objectContaining({ type: 'A', host: '@' })]));
+    expect(www.dns.records).toEqual(expect.arrayContaining([expect.objectContaining({ type: 'TXT', host: '_classora-challenge.www' }), expect.objectContaining({ type: 'CNAME', host: 'www' })]));
+
+    const row = await prisma.tenantDomain.findUniqueOrThrow({ where: { id: apex.id } });
+    vi.spyOn(dnsPromises, 'resolveTxt').mockImplementation(async (name: string) => {
+      if (name === `${row.verificationName}.${domain}`) return [[`classora-verify=${row.verificationToken}`]];
+      throw dnsErr('ENOTFOUND');
+    });
+    const r = await checkDomain(apex.id);
+    expect(r?.status).toBe('requested');
+    expect(r?.checkError).toContain('Host to "_classora-challenge" only');
+  });
+
   it('parked hosting (Hostinger): DNS ok → waits for "Mark as parked" → HTTPS → active', async () => {
     const mode = env.CUSTOM_DOMAIN_HOSTING;
     env.CUSTOM_DOMAIN_HOSTING = 'parked';

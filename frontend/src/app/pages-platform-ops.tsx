@@ -76,7 +76,7 @@ interface DomainRow {
   problem: string | null
   parkedAt: string | null
   consecutiveFailures: number
-  dns: { records: { type: string; name: string; value: string; purpose: string }[]; notes: string[] } | null
+  dns: { zone?: string; records: { type: string; name: string; host?: string; value: string; purpose: string }[]; notes: string[] } | null
   tenant: { id: string; name: string; slug: string; plan: string }
 }
 interface DomainHosting {
@@ -258,7 +258,7 @@ export function PlatformDomains() {
                   <div className="dns-table" role="table" aria-label={`DNS records for ${d.domain}`}>
                     <div className="dns-row dns-head" role="row">
                       <span role="columnheader">Type</span>
-                      <span role="columnheader">Name</span>
+                      <span role="columnheader">Host (type this)</span>
                       <span role="columnheader">Value</span>
                       <span role="columnheader">Why</span>
                     </div>
@@ -268,7 +268,8 @@ export function PlatformDomains() {
                           <Badge tone="brand">{r.type}</Badge>
                         </span>
                         <span role="cell">
-                          <CopyField value={r.name} label="name" />
+                          <CopyField value={r.host ?? r.name} label="host" />
+                          {r.host && r.host !== r.name && <small className="dns-fullname">= {r.name}</small>}
                         </span>
                         <span role="cell">
                           <CopyField value={r.value} label="value" />

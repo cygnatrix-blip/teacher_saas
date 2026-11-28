@@ -39,9 +39,8 @@ export const newVerificationToken = () => randomBytes(16).toString('hex');
 export const challengeName = (domain: string) => `_classora-challenge.${domain}`;
 const txtValue = (token: string) => `classora-verify=${token}`;
 
-/** Two labels → apex. (Multi-part TLDs like .co.in: "rahul.co.in" has 3 labels, treated as sub;
- *  the A-record option is offered too, so either record type works.) */
-export const looksApex = (domain: string) => domain.split('.').length === 2;
+/** The domain itself, not a subdomain: "rahul.in", "rahul.co.in" (see zoneOf). */
+export const looksApex = (domain: string) => domain === zoneOf(domain);
 
 export function isBlockedDomain(domain: string) {
   return (
@@ -51,16 +50,35 @@ export function isBlockedDomain(domain: string) {
   );
 }
 
+/** Second-level labels under country codes that are sold like TLDs (rahul.co.in). */
+const SECOND_LEVEL = new Set(['co', 'com', 'net', 'org', 'ac', 'edu', 'gov', 'res', 'gen', 'firm', 'ind']);
+
+/** Best guess of the DNS zone a name lives in: "www.rahul.co.in" → "rahul.co.in". */
+export function zoneOf(domain: string) {
+  const l = domain.split('.');
+  const n = l.length >= 3 && l[l.length - 1].length === 2 && SECOND_LEVEL.has(l[l.length - 2]) ? 3 : 2;
+  return l.slice(-n).join('.');
+}
+
+/** What most DNS panels want in "Host": the name without the zone ("@" for the zone itself). */
+export function hostLabel(name: string, zone: string) {
+  return name === zone ? '@' : name.endsWith(`.${zone}`) ? name.slice(0, -(zone.length + 1)) : name;
+}
+
 /** Records the teacher (or our team, on their behalf) must create. */
 export function dnsInstructions(d: Pick<TenantDomain, 'domain' | 'verificationToken' | 'verificationName'>) {
   const routing = looksApex(d.domain)
     ? env.CUSTOM_DOMAIN_IPS.map((ip) => ({ type: 'A', name: d.domain, value: ip, purpose: 'routing' }))
     : [{ type: 'CNAME', name: d.domain, value: env.CUSTOM_DOMAIN_TARGET, purpose: 'routing' }];
   const www = d.domain.startsWith('www.') ? d.domain.slice(4) : null;
+  const zone = zoneOf(d.domain);
+  const records = [{ type: 'TXT', name: d.verificationName, value: txtValue(d.verificationToken), purpose: 'ownership' }, ...routing];
   return {
-    records: [{ type: 'TXT', name: d.verificationName, value: txtValue(d.verificationToken), purpose: 'ownership' }, ...routing],
+    zone,
+    // host = what to type in "Host"/"Name" in most DNS panels (Namecheap, GoDaddy, Hostinger…)
+    records: records.map((r) => ({ ...r, host: hostLabel(r.name, zone) })),
     notes: [
-      'Most DNS panels want only the first part in "Name" (e.g. _classora-challenge or _classora-challenge.www); they add the domain themselves.',
+      `In "Host" type only the part shown (like ${hostLabel(d.verificationName, zone)}), not the full name: your DNS panel adds .${zone} itself.`,
       'Remove any other A/AAAA/CNAME records on this name (old website hosting).',
       ...(env.CUSTOM_DOMAIN_IPV6.length ? [] : ['Don’t add an AAAA (IPv6) record: visitors using IPv6 would not reach your site.']),
       ...(www && env.CUSTOM_DOMAIN_IPS.length ? [`Already pointing ${www} to us with an A record? Then a CNAME from ${d.domain} to ${www} works too.`] : []),
@@ -73,13 +91,25 @@ export function dnsInstructions(d: Pick<TenantDomain, 'domain' | 'verificationTo
 const norm = (h: string) => h.toLowerCase().replace(/\.$/, '');
 const codeOf = (e: unknown) => (e as NodeJS.ErrnoException).code ?? 'ERROR';
 
+const txtHas = async (name: string, value: string) => {
+  try {
+    return (await dns.resolveTxt(name)).some((chunks) => chunks.join('') === value);
+  } catch {
+    return false;
+  }
+};
+
 async function checkOwnership(d: TenantDomain): Promise<string | null> {
+  const want = txtValue(d.verificationToken);
   try {
     const records = (await dns.resolveTxt(d.verificationName)).map((chunks) => chunks.join(''));
-    return records.includes(txtValue(d.verificationToken))
-      ? null
-      : `TXT ${d.verificationName} found but value doesn't match`;
+    return records.includes(want) ? null : `TXT ${d.verificationName} found but value doesn't match`;
   } catch (e) {
+    // The most common mistake: the full name typed in "Host", so the panel added the domain again.
+    const zone = zoneOf(d.domain);
+    if (await txtHas(`${d.verificationName}.${zone}`, want)) {
+      return `The TXT record was saved as ${d.verificationName}.${zone} (the domain twice). In your DNS panel set Host to "${hostLabel(d.verificationName, zone)}" only.`;
+    }
     return `TXT record ${d.verificationName} not found (${codeOf(e)})`;
   }
 }
