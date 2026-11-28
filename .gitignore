@@ -3,8 +3,9 @@ dist/
 .env
 .env.*
 !.env.example
-storage/
-.test-storage/
-email-previews/
+/backend/storage/
+/storage/
+/backend/.test-storage/
+/backend/email-previews/
 *.log
 .vscode/
