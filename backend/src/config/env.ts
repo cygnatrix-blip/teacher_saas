@@ -46,6 +46,15 @@ const schema = z.object({
    *             (Hostinger), then presses "Mark as parked"; the host issues HTTPS.
    */
   CUSTOM_DOMAIN_HOSTING: z.enum(['auto_tls', 'parked']).default('auto_tls'),
+  /**
+   * Require the TXT ownership record. With parked hosting it can be turned off (like
+   * CurePlus): then the platform team's "Mark as parked" is the ownership check, and an
+   * unparked domain never reaches the app. Always required with auto_tls.
+   */
+  CUSTOM_DOMAIN_VERIFY_TXT: z
+    .string()
+    .default('true')
+    .transform((v) => v === 'true'),
   /** Optional IPv6 equivalents; if empty, any AAAA record on a custom domain is an error. */
   CUSTOM_DOMAIN_IPV6: z.string().default('').transform(csv),
   /** Probe https://<domain>/.well-known/classora/ping after DNS passes (disable in dev). */

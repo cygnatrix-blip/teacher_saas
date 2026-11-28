@@ -99,6 +99,7 @@ teacher_saas/
   3. The super admin adds the domain in hPanel → Websites → `classora.cygnatrix.com` → Domains → Parked domains, then presses **Mark as parked** (`POST /platform/domains/:id/parked`).
   4. Hostinger issues the certificate. The HTTPS probe (`/.well-known/classora/ping`) then makes the domain `active`. Use **Retry HTTPS**, or wait for the 10-minute job.
   5. When a domain is removed, also remove it from Parked domains in hPanel.
+  - **`CUSTOM_DOMAIN_VERIFY_TXT=false`** (production, CurePlus style): no TXT record; institutes only add the A/CNAME record. Because a person parks every domain by hand, **Mark as parked is the ownership check**: confirm the domain belongs to that institute first. Unparked domains never reach the app (Hostinger answers them itself). With `auto_tls` the TXT record is always required.
 
 ---
 

@@ -14,7 +14,7 @@ import { requirePlatformAdmin } from '../../plugins/auth';
 import { requireAppHost } from '../../plugins/tenant';
 import { isSlugTaken } from '../onboarding/onboarding.routes';
 import { presentDomain } from '../admin/website';
-import { DomainError, checkDomain, disableDomain, markParked, requestDomain } from '../../services/domain.service';
+import { DomainError, checkDomain, disableDomain, markParked, requestDomain, txtRequired } from '../../services/domain.service';
 import { notify } from '../../services/notify.service';
 import { deleteTenantPermanently } from '../../services/tenant-deletion.service';
 import { platformIntegrationRoutes } from './platform-integrations.routes';
@@ -213,7 +213,7 @@ const platform = {
         q,
       ),
       // How domains get onto the server; "parked" adds a manual hosting-panel step.
-      hosting: { mode: env.CUSTOM_DOMAIN_HOSTING, appHost: env.APP_HOST, ips: env.CUSTOM_DOMAIN_IPS, target: env.CUSTOM_DOMAIN_TARGET },
+      hosting: { mode: env.CUSTOM_DOMAIN_HOSTING, appHost: env.APP_HOST, ips: env.CUSTOM_DOMAIN_IPS, target: env.CUSTOM_DOMAIN_TARGET, txtRequired: txtRequired() },
     };
   },
 

@@ -50,6 +50,9 @@ export function isBlockedDomain(domain: string) {
   );
 }
 
+/** TXT ownership proof is needed unless a person parks every domain by hand (parked hosting). */
+export const txtRequired = () => env.CUSTOM_DOMAIN_VERIFY_TXT || env.CUSTOM_DOMAIN_HOSTING !== 'parked';
+
 /** Second-level labels under country codes that are sold like TLDs (rahul.co.in). */
 const SECOND_LEVEL = new Set(['co', 'com', 'net', 'org', 'ac', 'edu', 'gov', 'res', 'gen', 'firm', 'ind']);
 
@@ -72,13 +75,14 @@ export function dnsInstructions(d: Pick<TenantDomain, 'domain' | 'verificationTo
     : [{ type: 'CNAME', name: d.domain, value: env.CUSTOM_DOMAIN_TARGET, purpose: 'routing' }];
   const www = d.domain.startsWith('www.') ? d.domain.slice(4) : null;
   const zone = zoneOf(d.domain);
-  const records = [{ type: 'TXT', name: d.verificationName, value: txtValue(d.verificationToken), purpose: 'ownership' }, ...routing];
+  const ownership = txtRequired() ? [{ type: 'TXT', name: d.verificationName, value: txtValue(d.verificationToken), purpose: 'ownership' }] : [];
+  const records = [...ownership, ...routing];
   return {
     zone,
     // host = what to type in "Host"/"Name" in most DNS panels (Namecheap, GoDaddy, Hostinger…)
     records: records.map((r) => ({ ...r, host: hostLabel(r.name, zone) })),
     notes: [
-      `In "Host" type only the part shown (like ${hostLabel(d.verificationName, zone)}), not the full name: your DNS panel adds .${zone} itself.`,
+      `In "Host" type only the part shown (like ${hostLabel(records[0]?.name ?? d.domain, zone)}), not the full name: your DNS panel adds .${zone} itself.`,
       'Remove any other A/AAAA/CNAME records on this name (old website hosting).',
       ...(env.CUSTOM_DOMAIN_IPV6.length ? [] : ['Don’t add an AAAA (IPv6) record: visitors using IPv6 would not reach your site.']),
       ...(www && env.CUSTOM_DOMAIN_IPS.length ? [`Already pointing ${www} to us with an A record? Then a CNAME from ${d.domain} to ${www} works too.`] : []),
@@ -172,7 +176,7 @@ export async function checkDomain(id: string) {
   const d = await prisma.tenantDomain.findUnique({ where: { id } });
   if (!d || d.status === 'disabled') return d;
 
-  const dnsError = (await checkOwnership(d)) ?? (await checkRouting(d.domain));
+  const dnsError = (txtRequired() ? await checkOwnership(d) : null) ?? (await checkRouting(d.domain));
   const now = new Date();
 
   let data: Partial<TenantDomain>;

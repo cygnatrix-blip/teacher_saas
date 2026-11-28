@@ -221,6 +221,40 @@ describe('custom domain lifecycle', () => {
     expect(r?.checkError).toContain('198.51.100.7');
   });
 
+  it('parked hosting without TXT (CurePlus style): A record only, the parking step is the check', async () => {
+    const saved = { mode: env.CUSTOM_DOMAIN_HOSTING, txt: env.CUSTOM_DOMAIN_VERIFY_TXT };
+    env.CUSTOM_DOMAIN_HOSTING = 'parked';
+    env.CUSTOM_DOMAIN_VERIFY_TXT = false;
+    try {
+      const T = await createTenant('pro');
+      const domain = `notxt-${uid()}.in`;
+      const [apex] = (await addDomain(T, domain, false)).json().items;
+      expect(apex.dns.records.map((r: { type: string }) => r.type)).toEqual(['A']);
+      vi.spyOn(dnsPromises, 'resolveTxt').mockRejectedValue(dnsErr('ENOTFOUND')); // no TXT at all
+      vi.spyOn(dnsPromises, 'resolveCname').mockRejectedValue(dnsErr('ENODATA'));
+      vi.spyOn(dnsPromises, 'resolve4').mockResolvedValue(['203.0.113.10']);
+      vi.spyOn(dnsPromises, 'resolve6').mockRejectedValue(dnsErr('ENODATA'));
+      expect(await checkDomain(apex.id)).toMatchObject({ status: 'verified', parkedAt: null });
+      const parked = await app.inject({ method: 'POST', url: `/api/v1/platform/domains/${apex.id}/parked`, headers: auth(platformToken, APP_HOST), payload: { parked: true } });
+      expect(parked.json().domain.status).toBe('active');
+    } finally {
+      env.CUSTOM_DOMAIN_HOSTING = saved.mode;
+      env.CUSTOM_DOMAIN_VERIFY_TXT = saved.txt;
+    }
+  });
+
+  it('TXT stays required with on-demand TLS even if switched off', async () => {
+    const saved = env.CUSTOM_DOMAIN_VERIFY_TXT;
+    env.CUSTOM_DOMAIN_VERIFY_TXT = false;
+    try {
+      const T = await createTenant('pro');
+      const [apex] = (await addDomain(T, `tls-${uid()}.in`, false)).json().items;
+      expect(apex.dns.records[0].type).toBe('TXT');
+    } finally {
+      env.CUSTOM_DOMAIN_VERIFY_TXT = saved;
+    }
+  });
+
   it('shows the short Host to type, and spots the "domain typed twice" mistake', async () => {
     const T = await createTenant('pro');
     const domain = `twice-${uid()}.co.in`;

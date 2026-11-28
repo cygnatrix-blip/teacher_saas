@@ -84,6 +84,7 @@ interface DomainHosting {
   appHost: string
   ips: string[]
   target: string
+  txtRequired?: boolean
 }
 /** DNS is right but the domain isn't on the web server yet (parked hosting only). */
 const needsParking = (d: DomainRow, h?: DomainHosting) => h?.mode === "parked" && d.status === "verified" && !d.parkedAt
@@ -163,10 +164,15 @@ export function PlatformDomains() {
           <strong>How custom domains go live on this server</strong>
           <ol>
             <li>
-              The institute adds its domain and creates the DNS records shown (a TXT record proving ownership, and an A record to{" "}
-              {hosting.ips.join(", ") || "our server IP"} or a CNAME to {hosting.target}).
+              The institute adds its domain and creates the DNS records shown
+              {hosting.txtRequired ? " (a TXT record proving ownership, and" : " ("} an A record to {hosting.ips.join(", ") || "our server IP"} or a CNAME to{" "}
+              {hosting.target}).
             </li>
-            <li>When DNS checks pass, you get an email. In hPanel open Websites → {hosting.appHost} → Domains → Parked domains, and add the domain.</li>
+            <li>
+              When DNS checks pass, you get an email.
+              {hosting.txtRequired ? "" : " Check that the domain really belongs to that institute (parking it is the ownership check)."} In hPanel open Websites →{" "}
+              {hosting.appHost} → Domains → Parked domains, and add the domain.
+            </li>
             <li>
               Press <b>Mark as parked</b>. It goes live once HTTPS answers. If the certificate isn’t ready yet, press <b>Retry HTTPS</b> later; we also retry every 10 minutes.
             </li>
@@ -289,7 +295,13 @@ export function PlatformDomains() {
             {d.status !== "disabled" && (
               <div className="row-actions">
                 {needsParking(d, hosting) && (
-                  <Button icon="Check" disabled={busy === d.id} onClick={() => void act(d.id, "parked", `Did you add ${d.domain} as a parked domain of ${hosting?.appHost} in hPanel?`)}>
+                  <Button icon="Check" disabled={busy === d.id} onClick={() => void act(
+                        d.id,
+                        "parked",
+                        `Did you add ${d.domain} as a parked domain of ${hosting?.appHost} in hPanel?${hosting?.txtRequired ? "" : `
+
+This also confirms ${d.domain} belongs to ${d.tenant.name}.`}`,
+                      )}>
                     Mark as parked
                   </Button>
                 )}
