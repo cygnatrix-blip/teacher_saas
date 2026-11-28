@@ -1,0 +1,216 @@
+import { promises as dnsPromises } from 'node:dns';
+import { randomBytes } from 'node:crypto';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import type { FastifyInstance } from 'fastify';
+import { checkDomain, pingToken } from '../src/services/domain.service';
+import { APP_HOST, auth, createTenant, createUser, makeApp, prisma, tokenFor } from './helpers';
+
+const uid = () => randomBytes(3).toString('hex');
+const dnsErr = (code: string) => Object.assign(new Error(code), { code });
+
+let app: FastifyInstance;
+let platformToken: string;
+
+beforeAll(async () => {
+  app = await makeApp();
+  const admin = await prisma.user.create({ data: { phone: `+9180${String(Date.now()).slice(-8)}`, name: 'Admin', isPlatformAdmin: true } });
+  platformToken = tokenFor(admin.id, true);
+});
+afterAll(() => app.close());
+afterEach(() => vi.restoreAllMocks());
+
+describe('path-based tenancy (classora.cygnatrix.com/<slug>)', () => {
+  it('resolves the tenant from /api/v1/t/<slug> on the app host', async () => {
+    const T = await createTenant();
+    const site = await app.inject({ method: 'GET', url: `${T.path}/public/site`, headers: { host: APP_HOST } });
+    expect(site.statusCode).toBe(200);
+    expect(site.json().tenant).toMatchObject({ slug: T.slug, canonicalUrl: `https://${T.host}` });
+
+    const dash = await app.inject({ method: 'GET', url: `${T.path}/admin/dashboard`, headers: auth(T.token, APP_HOST) });
+    expect(dash.statusCode).toBe(200);
+  });
+
+  it('isolates tenants by path', async () => {
+    const A = await createTenant();
+    const B = await createTenant();
+    const r = await app.inject({ method: 'GET', url: `${B.path}/admin/dashboard`, headers: auth(A.token, APP_HOST) });
+    expect(r.statusCode).toBe(403);
+    expect(r.json().code).toBe('NOT_A_MEMBER');
+  });
+
+  it('404s unknown slugs; requires a tenant for tenant routes; rejects slug/host mismatch', async () => {
+    const A = await createTenant();
+    const B = await createTenant();
+    expect((await app.inject({ method: 'GET', url: '/api/v1/t/no-such-teacher/public/site', headers: { host: APP_HOST } })).json().code).toBe('TENANT_NOT_FOUND');
+    expect((await app.inject({ method: 'GET', url: '/api/v1/public/site', headers: { host: APP_HOST } })).json().code).toBe('TENANT_REQUIRED');
+    // On A's custom domain you can't reach B by path.
+    const cross = await app.inject({ method: 'GET', url: `${B.path}/public/site`, headers: { host: A.host } });
+    expect(cross.statusCode).toBe(404);
+  });
+});
+
+describe('teacher onboarding and platform approval', () => {
+  const signup = (token: string, body: object) =>
+    app.inject({ method: 'POST', url: '/api/v1/teacher-signup', headers: auth(token, APP_HOST), payload: body });
+
+  it('apply → pending (not live) → approve → live at /<slug>', async () => {
+    const u = await createUser('Applicant');
+    const token = tokenFor(u.id);
+    const id = uid();
+
+    const reserved = await app.inject({ method: 'GET', url: '/api/v1/teacher-signup/slug-available?slug=Admin', headers: { host: APP_HOST } });
+    expect(reserved.json()).toMatchObject({ available: false, reason: 'This name is reserved' });
+
+    const r = await signup(token, { instituteName: 'Rahul Maths', slug: `Rahul Maths ${id}`, subject: 'Maths' });
+    expect(r.statusCode).toBe(201);
+    const appn = r.json().application;
+    expect(appn).toMatchObject({ slug: `rahul-maths-${id}`, status: 'pending', url: null });
+
+    const taken = await app.inject({ method: 'GET', url: `/api/v1/teacher-signup/slug-available?slug=${appn.slug}`, headers: { host: APP_HOST } });
+    expect(taken.json().available).toBe(false);
+    expect((await signup(token, { instituteName: 'Second', slug: `second-${id}` })).json().code).toBe('APPLICATION_EXISTS');
+
+    // Not live yet — not even for the owner.
+    expect((await app.inject({ method: 'GET', url: `/api/v1/t/${appn.slug}/public/site`, headers: { host: APP_HOST } })).statusCode).toBe(404);
+    expect((await app.inject({ method: 'GET', url: `/api/v1/t/${appn.slug}/admin/dashboard`, headers: auth(token, APP_HOST) })).statusCode).toBe(404);
+
+    // Only platform admins, only on the app host.
+    expect((await app.inject({ method: 'POST', url: `/api/v1/platform/tenants/${appn.id}/approve`, headers: auth(token, APP_HOST) })).statusCode).toBe(403);
+    const someDomain = (await createTenant()).host;
+    expect((await app.inject({ method: 'POST', url: `/api/v1/platform/tenants/${appn.id}/approve`, headers: auth(platformToken, someDomain) })).statusCode).toBe(404);
+
+    const ok = await app.inject({ method: 'POST', url: `/api/v1/platform/tenants/${appn.id}/approve`, headers: auth(platformToken, APP_HOST) });
+    expect(ok.statusCode).toBe(200);
+    expect(ok.json().url).toBe(`https://classora.cygnatrix.com/${appn.slug}`);
+
+    // Negative cache was cleared on approval: live immediately.
+    expect((await app.inject({ method: 'GET', url: `/api/v1/t/${appn.slug}/public/site`, headers: { host: APP_HOST } })).statusCode).toBe(200);
+    expect((await app.inject({ method: 'GET', url: `/api/v1/t/${appn.slug}/admin/dashboard`, headers: auth(token, APP_HOST) })).statusCode).toBe(200);
+  });
+
+  it('reject → teacher sees reason → fixes and resubmits', async () => {
+    const u = await createUser('Applicant2');
+    const token = tokenFor(u.id);
+    const appn = (await signup(token, { instituteName: 'X Classes', slug: `x-classes-${uid()}` })).json().application;
+
+    const rej = await app.inject({ method: 'POST', url: `/api/v1/platform/tenants/${appn.id}/reject`, headers: auth(platformToken, APP_HOST), payload: { reason: 'Please add your subject' } });
+    expect(rej.statusCode).toBe(200);
+    const mine = await app.inject({ method: 'GET', url: '/api/v1/teacher-signup/applications', headers: auth(token, APP_HOST) });
+    expect(mine.json().items[0]).toMatchObject({ status: 'rejected', rejectionReason: 'Please add your subject' });
+
+    const fix = await app.inject({ method: 'PATCH', url: `/api/v1/teacher-signup/applications/${appn.id}`, headers: auth(token, APP_HOST), payload: { subject: 'Chemistry' } });
+    expect(fix.json().application.status).toBe('pending');
+  });
+
+  it('renaming a slug keeps the old link working (308)', async () => {
+    const T = await createTenant();
+    const next = `renamed-${uid()}`;
+    const r = await app.inject({ method: 'PATCH', url: `/api/v1/platform/tenants/${T.tenant.id}`, headers: auth(platformToken, APP_HOST), payload: { slug: next } });
+    expect(r.statusCode).toBe(200);
+    const old = await app.inject({ method: 'GET', url: `${T.path}/public/site`, headers: { host: APP_HOST } });
+    expect(old.statusCode).toBe(308);
+    expect(old.headers.location).toBe(`/api/v1/t/${next}/public/site`);
+    expect((await app.inject({ method: 'GET', url: `/api/v1/t/${next}/public/site`, headers: { host: APP_HOST } })).statusCode).toBe(200);
+  });
+});
+
+describe('custom domain lifecycle', () => {
+  const addDomain = (T: Awaited<ReturnType<typeof createTenant>>, domain: string, includeWww = true) =>
+    app.inject({ method: 'POST', url: `${T.path}/admin/domains`, headers: auth(T.token, APP_HOST), payload: { domain, includeWww } });
+
+  /** Simulate correctly configured DNS for `domain` (apex via A, www via CNAME). */
+  async function mockGoodDns(domain: string) {
+    const rows = await prisma.tenantDomain.findMany({ where: { domain: { in: [domain, `www.${domain}`] } } });
+    const txt = new Map(rows.map((r) => [r.verificationName, `classora-verify=${r.verificationToken}`]));
+    vi.spyOn(dnsPromises, 'resolveTxt').mockImplementation(async (name: string) => {
+      const v = txt.get(name);
+      if (!v) throw dnsErr('ENODATA');
+      return [[v]];
+    });
+    vi.spyOn(dnsPromises, 'resolveCname').mockImplementation(async (name: string) => {
+      if (name.startsWith('www.')) return ['custom.classora.cygnatrix.com'];
+      throw dnsErr('ENODATA');
+    });
+    vi.spyOn(dnsPromises, 'resolve4').mockResolvedValue(['203.0.113.10']);
+    vi.spyOn(dnsPromises, 'resolve6').mockRejectedValue(dnsErr('ENODATA'));
+  }
+
+  it('requires a plan with custom domains and blocks our own zones', async () => {
+    const free = await createTenant('free');
+    expect((await addDomain(free, `free-${uid()}.in`)).json().code).toBe('PLAN_UPGRADE_REQUIRED');
+    const pro = await createTenant('pro');
+    expect((await addDomain(pro, 'evil.cygnatrix.com')).json().code).toBe('DOMAIN_NOT_ALLOWED');
+    expect((await addDomain(pro, 'not a domain')).json().code).toBe('INVALID_DOMAIN');
+  });
+
+  it('requested → (TXT + A/CNAME) → active → serves; grace period; failed; removed', async () => {
+    const T = await createTenant('pro');
+    const domain = `coaching-${uid()}.in`;
+
+    const r = await addDomain(T, `https://${domain.toUpperCase()}/home`);
+    expect(r.statusCode).toBe(201);
+    const [apex, www] = r.json().items;
+    expect(apex).toMatchObject({ domain, status: 'requested' });
+    expect(www.domain).toBe(`www.${domain}`);
+    expect(apex.dns.records).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ type: 'TXT', name: `_classora-challenge.${domain}` }),
+        expect.objectContaining({ type: 'A', value: '203.0.113.10' }),
+      ]),
+    );
+    expect(www.dns.records).toEqual(expect.arrayContaining([expect.objectContaining({ type: 'CNAME', value: 'custom.classora.cygnatrix.com' })]));
+
+    // Another tenant can't claim it.
+    const other = await createTenant('pro');
+    expect((await addDomain(other, domain, false)).json().code).toBe('DOMAIN_IN_USE');
+
+    // Not serving and no TLS until verified.
+    expect((await app.inject({ method: 'GET', url: '/api/v1/public/site', headers: { host: domain } })).json().code).toBe('TENANT_REQUIRED');
+    expect((await app.inject({ method: 'GET', url: `/internal/domain-check?domain=${domain}`, headers: { host: 'localhost' } })).statusCode).toBe(404);
+
+    // Wrong TXT → stays requested with a clear problem.
+    vi.spyOn(dnsPromises, 'resolveTxt').mockResolvedValue([['classora-verify=wrong']]);
+    const bad = await app.inject({ method: 'POST', url: `${T.path}/admin/domains/${apex.id}/verify`, headers: auth(T.token, APP_HOST) });
+    expect(bad.json().domain).toMatchObject({ status: 'requested' });
+    expect(bad.json().domain.problem).toContain('TXT');
+    vi.restoreAllMocks();
+
+    // Correct DNS → active (HTTPS probe disabled in tests).
+    await mockGoodDns(domain);
+    const good = await checkDomain(apex.id);
+    expect(good).toMatchObject({ status: 'active', sslStatus: 'issued' });
+    expect((await checkDomain(www.id))?.status).toBe('active');
+
+    const site = await app.inject({ method: 'GET', url: '/api/v1/public/site', headers: { host: domain } });
+    expect(site.statusCode).toBe(200);
+    expect(site.json().tenant.slug).toBe(T.slug);
+    expect((await app.inject({ method: 'GET', url: `/internal/domain-check?domain=${domain}`, headers: { host: 'localhost' } })).statusCode).toBe(200);
+
+    const ping = await app.inject({ method: 'GET', url: '/.well-known/classora/ping', headers: { host: domain } });
+    expect(ping.json().token).toBe(pingToken(domain));
+    vi.restoreAllMocks();
+
+    // DNS breaks: grace period of 3 failures, 4th takes it down.
+    vi.spyOn(dnsPromises, 'resolveTxt').mockRejectedValue(dnsErr('ENOTFOUND'));
+    for (let i = 0; i < 3; i++) expect((await checkDomain(apex.id))?.status).toBe('active');
+    expect((await checkDomain(apex.id))?.status).toBe('failed');
+    expect((await app.inject({ method: 'GET', url: '/api/v1/public/site', headers: { host: domain } })).json().code).toBe('TENANT_REQUIRED');
+    vi.restoreAllMocks();
+
+    // Teacher removes www: soft delete.
+    const del = await app.inject({ method: 'DELETE', url: `${T.path}/admin/domains/${www.id}`, headers: auth(T.token, APP_HOST) });
+    expect(del.statusCode).toBe(204);
+    expect((await prisma.tenantDomain.findUniqueOrThrow({ where: { id: www.id } })).status).toBe('disabled');
+    expect((await app.inject({ method: 'GET', url: '/api/v1/public/site', headers: { host: `www.${domain}` } })).json().code).toBe('TENANT_REQUIRED');
+  });
+
+  it('platform team sees the domain queue with DNS instructions', async () => {
+    const T = await createTenant('pro');
+    const domain = `queue-${uid()}.in`;
+    await addDomain(T, domain, false);
+    const q = await app.inject({ method: 'GET', url: `/api/v1/platform/domains?status=requested&search=${domain}`, headers: auth(platformToken, APP_HOST) });
+    expect(q.statusCode).toBe(200);
+    expect(q.json().items[0]).toMatchObject({ domain, status: 'requested', tenant: { slug: T.slug } });
+    expect(q.json().items[0].dns.records.length).toBeGreaterThan(0);
+  });
+});

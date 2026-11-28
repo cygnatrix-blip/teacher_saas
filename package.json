@@ -1,0 +1,13 @@
+{
+  "name": "classora",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Classora: one Node.js server that serves the API and the built website (single-server hosting, e.g. Hostinger).",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "npm ci --prefix frontend --include=dev --no-audit --no-fund && npm run build --prefix frontend && npm ci --prefix backend --include=dev --no-audit --no-fund && npm run build --prefix backend",
+    "start": "node server.js"
+  }
+}

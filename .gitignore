@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+storage/
+.test-storage/
+email-previews/
+*.log
+.vscode/

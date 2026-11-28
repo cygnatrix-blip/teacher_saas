@@ -1,0 +1,1186 @@
+// Classora — multi-tenant teacher SaaS
+// Conventions: UUID PKs (CHAR(36)), snake_case tables/columns, money in integer paise,
+// all timestamps UTC. Every tenant-owned table carries tenant_id (enforced in
+// src/lib/prisma.ts via a tenant-scoped client, since MySQL has no RLS).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+// ───────────────────────── Enums ─────────────────────────
+
+enum Plan {
+  free
+  pro
+  premium
+}
+
+/// Solo teacher, or a coaching centre that can add more teachers.
+enum InstituteKind {
+  individual
+  coaching_center
+}
+
+enum TenantStatus {
+  pending // applied, awaiting platform approval
+  active
+  rejected
+  suspended
+  archived
+}
+
+enum SslStatus {
+  pending
+  issued
+  failed
+}
+
+enum DomainStatus {
+  requested // teacher asked; waiting for DNS (ownership TXT + routing record)
+  verified // DNS correct; waiting for the HTTPS certificate / probe
+  active // serving traffic over HTTPS
+  failed // was working, DNS broke for a sustained period
+  disabled // removed by teacher/platform (soft delete)
+}
+
+enum MembershipRole {
+  teacher
+  student
+  parent
+  staff
+}
+
+enum MembershipStatus {
+  pending
+  active
+  blocked
+  left
+}
+
+enum GenericStatus {
+  active
+  archived
+}
+
+enum FeeCycle {
+  monthly
+  quarterly
+  yearly
+  one_time
+}
+
+enum AttendanceStatus {
+  present
+  absent
+  late
+  leave
+}
+
+enum InvoiceStatus {
+  due
+  partial
+  paid
+  waived
+}
+
+enum PaymentMethod {
+  upi
+  cash
+  razorpay
+  cashfree
+}
+
+enum NotificationChannel {
+  whatsapp
+  sms
+}
+
+enum NotificationStatus {
+  queued
+  sent
+  delivered
+  failed
+}
+
+// ───────────────────────── Global tables ─────────────────────────
+
+model User {
+  id              String    @id @default(uuid()) @db.Char(36)
+  /// Verified by SMS OTP. null for accounts created by email (teachers/institute owners).
+  phone           String?   @unique @db.VarChar(20)
+  email           String?   @unique @db.VarChar(191)
+  /// Set when the user proved they own `email` with an emailed code.
+  emailVerifiedAt DateTime? @map("email_verified_at")
+  passwordHash    String?   @map("password_hash") @db.VarChar(255)
+  name            String    @default("") @db.VarChar(120)
+  avatarUrl       String?   @map("avatar_url") @db.VarChar(500)
+  isPlatformAdmin Boolean   @default(false) @map("is_platform_admin")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  ownedTenants     Tenant[]          @relation("TenantOwner")
+  memberships      Membership[]
+  refreshTokens    RefreshToken[]
+  guardianOf       Guardianship[]    @relation("GuardianParent")
+  guardians        Guardianship[]    @relation("GuardianStudent")
+  noticesCreated   Notice[]
+  notificationLogs NotificationLog[]
+
+  @@map("users")
+}
+
+model Tenant {
+  id          String        @id @default(uuid()) @db.Char(36)
+  ownerUserId String        @map("owner_user_id") @db.Char(36)
+  name        String        @db.VarChar(160)
+  /// URL path segment: classora.cygnatrix.com/<slug>
+  slug        String        @unique @db.VarChar(63)
+  logoUrl     String?       @map("logo_url") @db.VarChar(500)
+  brandColor  String        @default("#533afd") @map("brand_color") @db.VarChar(9)
+  plan        Plan          @default(free)
+  status      TenantStatus  @default(active)
+  kind        InstituteKind @default(individual)
+
+  // Public site content
+  tagline      String? @db.VarChar(200)
+  bio          String? @db.Text
+  subject      String? @db.VarChar(160)
+  contactPhone String? @map("contact_phone") @db.VarChar(20)
+  contactEmail String? @map("contact_email") @db.VarChar(191)
+  address      String? @db.VarChar(300)
+  siteJson     Json?   @map("site_json") // testimonials, results, faq, socials …
+
+  // Onboarding / approval
+  applicationJson  Json?     @map("application_json") // what the teacher submitted
+  approvedAt       DateTime? @map("approved_at")
+  approvedByUserId String?   @map("approved_by_user_id") @db.Char(36)
+  rejectionReason  String?   @map("rejection_reason") @db.VarChar(500)
+  settingsJson     Json?     @map("settings_json") // fee due day, reminders, receipt prefix …
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  owner            User                   @relation("TenantOwner", fields: [ownerUserId], references: [id])
+  domains          TenantDomain[]
+  memberships      Membership[]
+  batches          Batch[]
+  batchStudents    BatchStudent[]
+  attendance       Attendance[]
+  feePlans         FeePlan[]
+  feeInvoices      FeeInvoice[]
+  payments         Payment[]
+  tests            Test[]
+  testMarks        TestMark[]
+  materials        Material[]
+  notices          Notice[]
+  notificationLogs NotificationLog[]
+  paymentOrders    PaymentOrder[]
+  slugHistory      TenantSlugHistory[]
+  exams            Exam[]
+  examBatches      ExamBatch[]
+  examQuestions    ExamQuestion[]
+  examAttempts     ExamAttempt[]
+  examAnswers      ExamAnswer[]
+  batchStaff       BatchStaff[]
+  questionBank     QuestionBankItem[]
+  emailSettings    TenantEmailSettings?
+  files            StoredFile[]
+  fileAccessLogs   FileAccessLog[]
+  driveAccounts    DriveAccount[]
+  storageSettings  TenantStorageSettings?
+  paymentSettings  TenantPaymentSettings?
+  upiClaims        UpiPaymentClaim[]
+
+  @@index([ownerUserId])
+  @@index([status])
+  @@map("tenants")
+}
+
+model TenantDomain {
+  id                  String       @id @default(uuid()) @db.Char(36)
+  domain              String       @unique @db.VarChar(253)
+  tenantId            String       @map("tenant_id") @db.Char(36)
+  status              DomainStatus @default(requested)
+  /// TXT record value proving ownership: classora-verify=<token>
+  verificationToken   String       @map("verification_token") @db.VarChar(64)
+  /// Where the TXT record must live, e.g. _classora-challenge.rahulclasses.in
+  verificationName    String       @map("verification_name") @db.VarChar(253)
+  isPrimary           Boolean      @default(false) @map("is_primary")
+  sslStatus           SslStatus    @default(pending) @map("ssl_status")
+  verifiedAt          DateTime?    @map("verified_at")
+  activatedAt         DateTime?    @map("activated_at")
+  lastCheckedAt       DateTime?    @map("last_checked_at")
+  checkError          String?      @map("check_error") @db.VarChar(300)
+  consecutiveFailures Int          @default(0) @map("consecutive_failures")
+  requestedByUserId   String?      @map("requested_by_user_id") @db.Char(36)
+  createdAt           DateTime     @default(now()) @map("created_at")
+  updatedAt           DateTime     @updatedAt @map("updated_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+
+  @@index([tenantId, status])
+  @@index([status, lastCheckedAt])
+  @@map("tenant_domains")
+}
+
+/// Old slugs keep working (redirect) after a slug change.
+model TenantSlugHistory {
+  id        String   @id @default(uuid()) @db.Char(36)
+  slug      String   @unique @db.VarChar(63)
+  tenantId  String   @map("tenant_id") @db.Char(36)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+
+  @@index([tenantId])
+  @@map("tenant_slug_history")
+}
+
+model Guardianship {
+  id            String   @id @default(uuid()) @db.Char(36)
+  parentUserId  String   @map("parent_user_id") @db.Char(36)
+  studentUserId String   @map("student_user_id") @db.Char(36)
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  parent  User @relation("GuardianParent", fields: [parentUserId], references: [id])
+  student User @relation("GuardianStudent", fields: [studentUserId], references: [id])
+
+  @@unique([parentUserId, studentUserId])
+  @@index([studentUserId])
+  @@map("guardianships")
+}
+
+model OtpRequest {
+  id         String    @id @default(uuid()) @db.Char(36)
+  /// Exactly one of phone (SMS code) or email (emailed code) is set.
+  phone      String?   @db.VarChar(20)
+  email      String?   @db.VarChar(191)
+  codeHash   String    @map("code_hash") @db.Char(64)
+  expiresAt  DateTime  @map("expires_at")
+  attempts   Int       @default(0)
+  consumedAt DateTime? @map("consumed_at")
+  ip         String?   @db.VarChar(64)
+  createdAt  DateTime  @default(now()) @map("created_at")
+  updatedAt  DateTime  @updatedAt @map("updated_at")
+
+  @@index([phone, createdAt])
+  @@index([email, createdAt])
+  @@map("otp_requests")
+}
+
+model RefreshToken {
+  id        String    @id @default(uuid()) @db.Char(36)
+  userId    String    @map("user_id") @db.Char(36)
+  tokenHash String    @unique @map("token_hash") @db.Char(64)
+  device    String?   @db.VarChar(255)
+  expiresAt DateTime  @map("expires_at")
+  revokedAt DateTime? @map("revoked_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([userId, revokedAt])
+  @@map("refresh_tokens")
+}
+
+// ───────────────────────── Tenant-owned tables ─────────────────────────
+
+model Membership {
+  id               String           @id @default(uuid()) @db.Char(36)
+  tenantId         String           @map("tenant_id") @db.Char(36)
+  userId           String           @map("user_id") @db.Char(36)
+  role             MembershipRole
+  status           MembershipStatus @default(pending)
+  rollNo           String?          @map("roll_no") @db.VarChar(32)
+  displayName      String?          @map("display_name") @db.VarChar(120)
+  joinedAt         DateTime?        @map("joined_at")
+  /// Batch the student asked for when registering (the teacher decides the real enrolment).
+  requestedBatchId String?          @map("requested_batch_id") @db.Char(36)
+  /// Note the student wrote when registering.
+  joinNote         String?          @map("join_note") @db.VarChar(500)
+  /// Contact number typed by the person or the institute. NOT verified, never used to sign in.
+  contactPhone     String?          @map("contact_phone") @db.VarChar(20)
+  /// Teacher/staff only. Job title shown in the UI, e.g. "Question setter".
+  title            String?          @db.VarChar(60)
+  /// Teacher/staff only. Permission keys (src/lib/permissions.ts). null = defaults for the role.
+  permissions      Json?
+  /// Teacher/staff only. true = every batch; false = only batches in batch_staff.
+  allBatches       Boolean          @default(false) @map("all_batches")
+  createdAt        DateTime         @default(now()) @map("created_at")
+  updatedAt        DateTime         @updatedAt @map("updated_at")
+
+  tenant         Tenant            @relation(fields: [tenantId], references: [id])
+  user           User              @relation(fields: [userId], references: [id])
+  requestedBatch Batch?            @relation("RequestedBatch", fields: [requestedBatchId], references: [id], onDelete: SetNull)
+  batchStudents  BatchStudent[]
+  attendance     Attendance[]
+  feePlans       FeePlan[]
+  feeInvoices    FeeInvoice[]
+  testMarks      TestMark[]
+  examAttempts   ExamAttempt[]
+  batchStaff     BatchStaff[]
+  upiClaims      UpiPaymentClaim[]
+
+  @@unique([tenantId, userId])
+  @@index([tenantId, role, status])
+  @@index([userId])
+  @@map("memberships")
+}
+
+model Batch {
+  id           String        @id @default(uuid()) @db.Char(36)
+  tenantId     String        @map("tenant_id") @db.Char(36)
+  name         String        @db.VarChar(160)
+  subject      String?       @db.VarChar(120)
+  board        String?       @db.VarChar(120)
+  description  String?       @db.Text
+  scheduleJson Json?         @map("schedule_json") // [{day:"mon", start:"18:00", end:"19:30"}]
+  feeAmount    Int           @default(0) @map("fee_amount") // paise
+  feeCycle     FeeCycle      @default(monthly) @map("fee_cycle")
+  capacity     Int?
+  isPublic     Boolean       @default(true) @map("is_public")
+  color        String?       @db.VarChar(9)
+  status       GenericStatus @default(active)
+  createdAt    DateTime      @default(now()) @map("created_at")
+  updatedAt    DateTime      @updatedAt @map("updated_at")
+
+  tenant      Tenant         @relation(fields: [tenantId], references: [id])
+  students    BatchStudent[]
+  requestedBy Membership[]   @relation("RequestedBatch")
+  attendance  Attendance[]
+  feePlans    FeePlan[]
+  feeInvoices FeeInvoice[]
+  tests       Test[]
+  materials   Material[]
+  notices     Notice[]
+  examBatches ExamBatch[]
+  staff       BatchStaff[]
+
+  @@index([tenantId, status])
+  @@map("batches")
+}
+
+/// Which batches a teacher/staff member works with (when allBatches is false).
+model BatchStaff {
+  id           String   @id @default(uuid()) @db.Char(36)
+  tenantId     String   @map("tenant_id") @db.Char(36)
+  batchId      String   @map("batch_id") @db.Char(36)
+  membershipId String   @map("membership_id") @db.Char(36)
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  tenant     Tenant     @relation(fields: [tenantId], references: [id])
+  batch      Batch      @relation(fields: [batchId], references: [id])
+  membership Membership @relation(fields: [membershipId], references: [id])
+
+  @@unique([batchId, membershipId])
+  @@index([tenantId, membershipId])
+  @@map("batch_staff")
+}
+
+model BatchStudent {
+  id           String    @id @default(uuid()) @db.Char(36)
+  tenantId     String    @map("tenant_id") @db.Char(36)
+  batchId      String    @map("batch_id") @db.Char(36)
+  membershipId String    @map("membership_id") @db.Char(36)
+  joinedAt     DateTime  @default(now()) @map("joined_at")
+  leftAt       DateTime? @map("left_at")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+
+  tenant     Tenant     @relation(fields: [tenantId], references: [id])
+  batch      Batch      @relation(fields: [batchId], references: [id])
+  membership Membership @relation(fields: [membershipId], references: [id])
+
+  @@unique([batchId, membershipId])
+  @@index([tenantId, membershipId])
+  @@map("batch_students")
+}
+
+model Attendance {
+  id           String           @id @default(uuid()) @db.Char(36)
+  tenantId     String           @map("tenant_id") @db.Char(36)
+  batchId      String           @map("batch_id") @db.Char(36)
+  membershipId String           @map("membership_id") @db.Char(36)
+  date         DateTime         @db.Date // class date (IST calendar day)
+  status       AttendanceStatus
+  createdAt    DateTime         @default(now()) @map("created_at")
+  updatedAt    DateTime         @updatedAt @map("updated_at")
+
+  tenant     Tenant     @relation(fields: [tenantId], references: [id])
+  batch      Batch      @relation(fields: [batchId], references: [id])
+  membership Membership @relation(fields: [membershipId], references: [id])
+
+  @@unique([batchId, membershipId, date])
+  @@index([tenantId, date])
+  @@index([tenantId, membershipId, date])
+  @@map("attendance")
+}
+
+model FeePlan {
+  id           String        @id @default(uuid()) @db.Char(36)
+  tenantId     String        @map("tenant_id") @db.Char(36)
+  membershipId String        @map("membership_id") @db.Char(36)
+  batchId      String        @map("batch_id") @db.Char(36)
+  amount       Int // paise per cycle
+  cycle        FeeCycle      @default(monthly)
+  dueDay       Int           @default(5) @map("due_day")
+  status       GenericStatus @default(active)
+  createdAt    DateTime      @default(now()) @map("created_at")
+  updatedAt    DateTime      @updatedAt @map("updated_at")
+
+  tenant     Tenant     @relation(fields: [tenantId], references: [id])
+  membership Membership @relation(fields: [membershipId], references: [id])
+  batch      Batch      @relation(fields: [batchId], references: [id])
+
+  @@index([tenantId, membershipId])
+  @@index([batchId])
+  @@map("fee_plans")
+}
+
+model FeeInvoice {
+  id           String        @id @default(uuid()) @db.Char(36)
+  tenantId     String        @map("tenant_id") @db.Char(36)
+  membershipId String        @map("membership_id") @db.Char(36)
+  batchId      String?       @map("batch_id") @db.Char(36)
+  amount       Int // paise
+  amountPaid   Int           @default(0) @map("amount_paid") // paise
+  dueDate      DateTime      @map("due_date") @db.Date
+  status       InvoiceStatus @default(due)
+  period       String        @db.VarChar(20) // e.g. "2026-11"
+  createdAt    DateTime      @default(now()) @map("created_at")
+  updatedAt    DateTime      @updatedAt @map("updated_at")
+
+  tenant        Tenant            @relation(fields: [tenantId], references: [id])
+  membership    Membership        @relation(fields: [membershipId], references: [id])
+  batch         Batch?            @relation(fields: [batchId], references: [id])
+  payments      Payment[]
+  paymentOrders PaymentOrder[]
+  upiClaims     UpiPaymentClaim[]
+
+  @@unique([membershipId, batchId, period])
+  @@index([tenantId, status, dueDate])
+  @@index([tenantId, membershipId])
+  @@map("fee_invoices")
+}
+
+model Payment {
+  id         String        @id @default(uuid()) @db.Char(36)
+  tenantId   String        @map("tenant_id") @db.Char(36)
+  invoiceId  String        @map("invoice_id") @db.Char(36)
+  amount     Int // paise
+  method     PaymentMethod
+  gatewayRef String?       @map("gateway_ref") @db.VarChar(120)
+  paidAt     DateTime      @map("paid_at")
+  receiptNo  String        @map("receipt_no") @db.VarChar(40)
+  createdAt  DateTime      @default(now()) @map("created_at")
+  updatedAt  DateTime      @updatedAt @map("updated_at")
+
+  tenant  Tenant     @relation(fields: [tenantId], references: [id])
+  invoice FeeInvoice @relation(fields: [invoiceId], references: [id])
+
+  @@unique([tenantId, receiptNo])
+  @@unique([gatewayRef])
+  @@index([tenantId, paidAt])
+  @@index([invoiceId])
+  @@map("payments")
+}
+
+model Test {
+  id        String        @id @default(uuid()) @db.Char(36)
+  tenantId  String        @map("tenant_id") @db.Char(36)
+  batchId   String        @map("batch_id") @db.Char(36)
+  title     String        @db.VarChar(200)
+  maxMarks  Int           @map("max_marks")
+  date      DateTime      @db.Date
+  status    GenericStatus @default(active)
+  createdAt DateTime      @default(now()) @map("created_at")
+  updatedAt DateTime      @updatedAt @map("updated_at")
+
+  tenant Tenant     @relation(fields: [tenantId], references: [id])
+  batch  Batch      @relation(fields: [batchId], references: [id])
+  marks  TestMark[]
+
+  @@index([tenantId, batchId, date])
+  @@map("tests")
+}
+
+model TestMark {
+  id           String   @id @default(uuid()) @db.Char(36)
+  tenantId     String   @map("tenant_id") @db.Char(36)
+  testId       String   @map("test_id") @db.Char(36)
+  membershipId String   @map("membership_id") @db.Char(36)
+  marks        Decimal  @db.Decimal(6, 2)
+  remark       String?  @db.VarChar(300)
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  tenant     Tenant     @relation(fields: [tenantId], references: [id])
+  test       Test       @relation(fields: [testId], references: [id])
+  membership Membership @relation(fields: [membershipId], references: [id])
+
+  @@unique([testId, membershipId])
+  @@index([tenantId, membershipId])
+  @@map("test_marks")
+}
+
+model Material {
+  id        String        @id @default(uuid()) @db.Char(36)
+  tenantId  String        @map("tenant_id") @db.Char(36)
+  batchId   String?       @map("batch_id") @db.Char(36)
+  title     String        @db.VarChar(200)
+  type      String        @db.VarChar(20) // pdf | doc | link | video | image
+  /// External link (type "link"), or legacy URL. Uploaded files use fileId instead.
+  fileUrl   String?       @map("file_url") @db.VarChar(1000)
+  /// Uploaded file (served only through permission-checked links).
+  fileId    String?       @map("file_id") @db.Char(36)
+  sizeBytes Int?          @map("size_bytes")
+  status    GenericStatus @default(active)
+  createdAt DateTime      @default(now()) @map("created_at")
+  updatedAt DateTime      @updatedAt @map("updated_at")
+
+  tenant Tenant      @relation(fields: [tenantId], references: [id])
+  batch  Batch?      @relation(fields: [batchId], references: [id])
+  file   StoredFile? @relation(fields: [fileId], references: [id])
+
+  @@index([tenantId, batchId, createdAt])
+  @@index([fileId])
+  @@map("materials")
+}
+
+model Notice {
+  id        String        @id @default(uuid()) @db.Char(36)
+  tenantId  String        @map("tenant_id") @db.Char(36)
+  batchId   String?       @map("batch_id") @db.Char(36)
+  title     String        @db.VarChar(200)
+  body      String        @db.Text
+  createdBy String        @map("created_by") @db.Char(36)
+  status    GenericStatus @default(active)
+  createdAt DateTime      @default(now()) @map("created_at")
+  updatedAt DateTime      @updatedAt @map("updated_at")
+
+  tenant  Tenant @relation(fields: [tenantId], references: [id])
+  batch   Batch? @relation(fields: [batchId], references: [id])
+  creator User   @relation(fields: [createdBy], references: [id])
+
+  @@index([tenantId, batchId, createdAt])
+  @@map("notices")
+}
+
+model NotificationLog {
+  id          String              @id @default(uuid()) @db.Char(36)
+  tenantId    String              @map("tenant_id") @db.Char(36)
+  userId      String              @map("user_id") @db.Char(36)
+  channel     NotificationChannel
+  template    String              @db.VarChar(100)
+  status      NotificationStatus  @default(queued)
+  providerRef String?             @map("provider_ref") @db.VarChar(120)
+  refId       String?             @map("ref_id") @db.Char(36) // e.g. invoice id, for de-duplication
+  error       String?             @db.VarChar(300)
+  createdAt   DateTime            @default(now()) @map("created_at")
+  updatedAt   DateTime            @updatedAt @map("updated_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  user   User   @relation(fields: [userId], references: [id])
+
+  @@index([tenantId, createdAt])
+  @@index([userId])
+  @@index([refId, template])
+  @@map("notification_logs")
+}
+
+enum PaymentOrderStatus {
+  created
+  paid
+  failed
+}
+
+/// Razorpay order created for an online fee payment.
+model PaymentOrder {
+  id              String             @id @default(uuid()) @db.Char(36)
+  tenantId        String             @map("tenant_id") @db.Char(36)
+  invoiceId       String             @map("invoice_id") @db.Char(36)
+  createdByUserId String             @map("created_by_user_id") @db.Char(36)
+  amount          Int // paise
+  /// razorpay | cashfree | mock
+  provider        String             @default("razorpay") @db.VarChar(20)
+  gatewayOrderId  String             @unique @map("gateway_order_id") @db.VarChar(64)
+  status          PaymentOrderStatus @default(created)
+  createdAt       DateTime           @default(now()) @map("created_at")
+  updatedAt       DateTime           @updatedAt @map("updated_at")
+
+  tenant  Tenant     @relation(fields: [tenantId], references: [id])
+  invoice FeeInvoice @relation(fields: [invoiceId], references: [id])
+
+  @@index([tenantId, invoiceId])
+  @@map("payment_orders")
+}
+
+/// Who changed what: fees, payments, memberships, tenants.
+model AuditLog {
+  id          String   @id @default(uuid()) @db.Char(36)
+  tenantId    String?  @map("tenant_id") @db.Char(36) // null for platform-level actions
+  actorUserId String?  @map("actor_user_id") @db.Char(36) // null for system jobs/webhooks
+  action      String   @db.VarChar(60) // e.g. membership.approve, payment.record
+  entity      String   @db.VarChar(40)
+  entityId    String   @map("entity_id") @db.Char(36)
+  before      Json?
+  after       Json?
+  ip          String?  @db.VarChar(64)
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@index([tenantId, createdAt])
+  @@index([entity, entityId])
+  @@map("audit_logs")
+}
+
+/// Stored responses for Idempotency-Key replays on payment endpoints.
+model IdempotencyKey {
+  id             String   @id @default(uuid()) @db.Char(36)
+  scope          String   @db.VarChar(100) // tenantId:userId
+  key            String   @db.VarChar(100)
+  route          String   @db.VarChar(120)
+  requestHash    String   @map("request_hash") @db.Char(64)
+  responseStatus Int?     @map("response_status") // null while in flight
+  responseBody   Json?    @map("response_body")
+  expiresAt      DateTime @map("expires_at")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  @@unique([scope, key])
+  @@index([expiresAt])
+  @@map("idempotency_keys")
+}
+
+// ───────────────────────── Online exams ─────────────────────────
+// Lifecycle: draft → published → closed (→ archived). Timing is enforced on the
+// server only: an attempt's deadline is fixed when it starts and the client clock
+// is never trusted. Answer keys never leave the server until results are visible.
+
+enum ExamStatus {
+  draft // being written; invisible to students
+  published // visible; can be taken inside [startsAt, endsAt)
+  closed // ended early or manually closed; no new answers
+  archived // hidden everywhere (soft delete)
+}
+
+enum ExamQuestionType {
+  single_choice
+  multiple_choice
+  true_false
+  numeric
+  short_text
+  descriptive // graded by the teacher
+}
+
+enum ExamAttemptStatus {
+  in_progress
+  submitted // auto-graded; may still need manual grading (needs_grading)
+  graded // every answer has marks
+}
+
+enum ExamEndReason {
+  submitted // the student pressed Submit
+  time_up // the deadline passed
+  left_screen // left the exam screen longer than the exam allows
+  closed // the teacher closed the exam
+}
+
+enum DifficultyLevel {
+  easy
+  medium
+  hard
+}
+
+/// Reusable questions, written by teachers or question setters, picked into exams.
+model QuestionBankItem {
+  id              String           @id @default(uuid()) @db.Char(36)
+  tenantId        String           @map("tenant_id") @db.Char(36)
+  subject         String?          @db.VarChar(120)
+  chapter         String?          @db.VarChar(160)
+  difficulty      DifficultyLevel?
+  /// Free tags, e.g. ["jee-2025","pyq"]
+  tags            Json?
+  type            ExamQuestionType
+  text            String           @db.Text
+  imageUrl        String?          @map("image_url") @db.VarChar(1000)
+  options         Json?
+  answerKey       Json?            @map("answer_key")
+  marks           Decimal          @db.Decimal(6, 2)
+  negativeMarks   Decimal          @default(0) @map("negative_marks") @db.Decimal(6, 2)
+  explanation     String?          @db.Text
+  status          GenericStatus    @default(active)
+  createdByUserId String           @map("created_by_user_id") @db.Char(36)
+  createdAt       DateTime         @default(now()) @map("created_at")
+  updatedAt       DateTime         @updatedAt @map("updated_at")
+
+  tenant        Tenant         @relation(fields: [tenantId], references: [id])
+  examQuestions ExamQuestion[]
+
+  @@index([tenantId, status, subject, chapter])
+  @@index([tenantId, createdAt])
+  @@map("question_bank_items")
+}
+
+enum ExamResultVisibility {
+  immediate // as soon as the student submits
+  after_close // once the exam window ends
+  manual // when the teacher releases results
+}
+
+model Exam {
+  id                String               @id @default(uuid()) @db.Char(36)
+  tenantId          String               @map("tenant_id") @db.Char(36)
+  title             String               @db.VarChar(200)
+  instructions      String?              @db.Text
+  durationMinutes   Int                  @map("duration_minutes")
+  startsAt          DateTime             @map("starts_at")
+  endsAt            DateTime             @map("ends_at")
+  status            ExamStatus           @default(draft)
+  shuffleQuestions  Boolean              @default(false) @map("shuffle_questions")
+  shuffleOptions    Boolean              @default(false) @map("shuffle_options")
+  maxAttempts       Int                  @default(1) @map("max_attempts")
+  resultVisibility  ExamResultVisibility @default(after_close) @map("result_visibility")
+  /// Show correct answers and explanations in the student's review.
+  showAnswers       Boolean              @default(true) @map("show_answers")
+  passPercent       Int?                 @map("pass_percent")
+  /// Block copy, cut, paste, right-click and text selection on the exam screen.
+  blockCopy         Boolean              @default(true) @map("block_copy")
+  /// Exam runs full screen; leaving full screen counts as leaving the exam (maxAwaySeconds).
+  requireFullscreen Boolean              @default(true) @map("require_fullscreen")
+  /// End the attempt if the student leaves the exam screen for longer than this. null = never.
+  maxAwaySeconds    Int?                 @default(5) @map("max_away_seconds")
+  /// Denormalised on every question change.
+  totalMarks        Decimal              @default(0) @map("total_marks") @db.Decimal(8, 2)
+  questionCount     Int                  @default(0) @map("question_count")
+  publishedAt       DateTime?            @map("published_at")
+  closedAt          DateTime?            @map("closed_at")
+  resultsReleasedAt DateTime?            @map("results_released_at")
+  createdByUserId   String               @map("created_by_user_id") @db.Char(36)
+  createdAt         DateTime             @default(now()) @map("created_at")
+  updatedAt         DateTime             @updatedAt @map("updated_at")
+
+  tenant    Tenant         @relation(fields: [tenantId], references: [id])
+  batches   ExamBatch[]
+  questions ExamQuestion[]
+  attempts  ExamAttempt[]
+
+  @@index([tenantId, status, startsAt])
+  @@map("exams")
+}
+
+/// Which batches may take an exam.
+model ExamBatch {
+  id        String   @id @default(uuid()) @db.Char(36)
+  tenantId  String   @map("tenant_id") @db.Char(36)
+  examId    String   @map("exam_id") @db.Char(36)
+  batchId   String   @map("batch_id") @db.Char(36)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  exam   Exam   @relation(fields: [examId], references: [id], onDelete: Cascade)
+  batch  Batch  @relation(fields: [batchId], references: [id])
+
+  @@unique([examId, batchId])
+  @@index([tenantId, batchId])
+  @@map("exam_batches")
+}
+
+model ExamQuestion {
+  id            String           @id @default(uuid()) @db.Char(36)
+  tenantId      String           @map("tenant_id") @db.Char(36)
+  examId        String           @map("exam_id") @db.Char(36)
+  position      Int
+  type          ExamQuestionType
+  text          String           @db.Text
+  imageUrl      String?          @map("image_url") @db.VarChar(1000)
+  /// [{id, text}] for choice questions
+  options       Json?
+  /// Never sent to students before results: {correct:[ids]} | {value, tolerance} | {accepted, caseSensitive}
+  answerKey     Json?            @map("answer_key")
+  marks         Decimal          @db.Decimal(6, 2)
+  negativeMarks Decimal          @default(0) @map("negative_marks") @db.Decimal(6, 2)
+  explanation   String?          @db.Text
+  /// Question-bank item this was copied from (snapshot: later bank edits don't change the exam).
+  bankItemId    String?          @map("bank_item_id") @db.Char(36)
+  createdAt     DateTime         @default(now()) @map("created_at")
+  updatedAt     DateTime         @updatedAt @map("updated_at")
+
+  tenant   Tenant            @relation(fields: [tenantId], references: [id])
+  exam     Exam              @relation(fields: [examId], references: [id], onDelete: Cascade)
+  bankItem QuestionBankItem? @relation(fields: [bankItemId], references: [id], onDelete: SetNull)
+  answers  ExamAnswer[]
+
+  @@index([examId, position])
+  @@index([tenantId])
+  @@index([bankItemId])
+  @@map("exam_questions")
+}
+
+model ExamAttempt {
+  id               String            @id @default(uuid()) @db.Char(36)
+  tenantId         String            @map("tenant_id") @db.Char(36)
+  examId           String            @map("exam_id") @db.Char(36)
+  membershipId     String            @map("membership_id") @db.Char(36)
+  attemptNo        Int               @map("attempt_no")
+  status           ExamAttemptStatus @default(in_progress)
+  startedAt        DateTime          @map("started_at")
+  /// Fixed at start: min(startedAt + duration, exam.endsAt).
+  deadlineAt       DateTime          @map("deadline_at")
+  submittedAt      DateTime?         @map("submitted_at")
+  autoSubmitted    Boolean           @default(false) @map("auto_submitted")
+  score            Decimal?          @db.Decimal(8, 2)
+  needsGrading     Boolean           @default(false) @map("needs_grading")
+  /// Question ids in the order this student sees them.
+  questionOrder    Json              @map("question_order")
+  /// {questionId: [optionIds]} when options are shuffled.
+  optionOrder      Json?             @map("option_order")
+  /// Times the student left the exam tab (light proctoring signal for the teacher).
+  focusLossCount   Int               @default(0) @map("focus_loss_count")
+  /// Set while the exam screen is hidden (server clock); cleared when the student returns.
+  awaySince        DateTime?         @map("away_since")
+  totalAwaySeconds Int               @default(0) @map("total_away_seconds")
+  /// Why the attempt ended: null while running.
+  endReason        ExamEndReason?    @map("end_reason")
+  ip               String?           @db.VarChar(64)
+  userAgent        String?           @map("user_agent") @db.VarChar(255)
+  createdAt        DateTime          @default(now()) @map("created_at")
+  updatedAt        DateTime          @updatedAt @map("updated_at")
+
+  tenant     Tenant       @relation(fields: [tenantId], references: [id])
+  exam       Exam         @relation(fields: [examId], references: [id], onDelete: Cascade)
+  membership Membership   @relation(fields: [membershipId], references: [id])
+  answers    ExamAnswer[]
+
+  @@unique([examId, membershipId, attemptNo])
+  @@index([tenantId, membershipId])
+  @@index([status, deadlineAt])
+  @@map("exam_attempts")
+}
+
+model ExamAnswer {
+  id             String    @id @default(uuid()) @db.Char(36)
+  tenantId       String    @map("tenant_id") @db.Char(36)
+  attemptId      String    @map("attempt_id") @db.Char(36)
+  questionId     String    @map("question_id") @db.Char(36)
+  /// {selected:[ids]} | {value:number} | {text:string}
+  response       Json?
+  isCorrect      Boolean?  @map("is_correct")
+  /// null = not graded yet (descriptive)
+  marksAwarded   Decimal?  @map("marks_awarded") @db.Decimal(6, 2)
+  feedback       String?   @db.VarChar(1000)
+  gradedByUserId String?   @map("graded_by_user_id") @db.Char(36)
+  gradedAt       DateTime? @map("graded_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  tenant   Tenant       @relation(fields: [tenantId], references: [id])
+  attempt  ExamAttempt  @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  question ExamQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@unique([attemptId, questionId])
+  @@index([tenantId, questionId])
+  @@map("exam_answers")
+}
+
+/// Platform subscription plans (editable by the platform owner).
+model PlatformPlan {
+  id                String   @id @default(uuid()) @db.Char(36)
+  code              Plan     @unique
+  name              String   @db.VarChar(60)
+  pricePaise        Int      @map("price_paise") // per month
+  maxStudents       Int?     @map("max_students") // null = unlimited
+  maxBatches        Int?     @map("max_batches")
+  customDomain      Boolean  @default(false) @map("custom_domain")
+  whatsappReminders Boolean  @default(false) @map("whatsapp_reminders")
+  onlinePayments    Boolean  @default(false) @map("online_payments")
+  isActive          Boolean  @default(true) @map("is_active")
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  @@map("platform_plans")
+}
+
+// ───────────────────────── Email ─────────────────────────
+// Two separate senders, never mixed:
+//  - platform: Classora's own SMTP (env) → teachers/institutes about their application
+//  - tenant:   the institute's own SMTP (tenant_email_settings) → its students and staff
+// Every email goes through email_outbox: written first, then delivered with retries.
+
+enum EmailTransport {
+  platform
+  tenant
+}
+
+enum EmailStatus {
+  queued
+  sending
+  sent
+  failed // will be retried until attempts run out
+  skipped // nothing to send with (institute email not set up / turned off)
+}
+
+model EmailOutbox {
+  id            String         @id @default(uuid()) @db.Char(36)
+  /// null for platform emails not tied to an institute
+  tenantId      String?        @map("tenant_id") @db.Char(36)
+  transport     EmailTransport
+  toEmail       String         @map("to_email") @db.VarChar(191)
+  toName        String?        @map("to_name") @db.VarChar(120)
+  subject       String         @db.VarChar(200)
+  html          String         @db.MediumText
+  text          String         @db.Text
+  /// e.g. tenant.approved, exam.published
+  template      String         @db.VarChar(60)
+  /// Same key twice = sent once (e.g. "exam.published:<examId>:<email>")
+  dedupeKey     String?        @unique @map("dedupe_key") @db.VarChar(191)
+  status        EmailStatus    @default(queued)
+  attempts      Int            @default(0)
+  nextAttemptAt DateTime       @default(now()) @map("next_attempt_at")
+  lastError     String?        @map("last_error") @db.VarChar(500)
+  providerRef   String?        @map("provider_ref") @db.VarChar(191)
+  sentAt        DateTime?      @map("sent_at")
+  createdAt     DateTime       @default(now()) @map("created_at")
+  updatedAt     DateTime       @updatedAt @map("updated_at")
+
+  @@index([status, nextAttemptAt])
+  @@index([tenantId, createdAt])
+  @@map("email_outbox")
+}
+
+/// An institute's own SMTP account, used for its students and staff.
+model TenantEmailSettings {
+  id              String    @id @default(uuid()) @db.Char(36)
+  tenantId        String    @unique @map("tenant_id") @db.Char(36)
+  enabled         Boolean   @default(true)
+  host            String    @db.VarChar(253)
+  port            Int
+  /// true = SSL/TLS (465), false = STARTTLS (587)
+  secure          Boolean
+  username        String    @db.VarChar(191)
+  /// AES-256-GCM (src/lib/secret-box.ts). Never returned by the API.
+  passwordEnc     String    @map("password_enc") @db.Text
+  fromName        String    @map("from_name") @db.VarChar(120)
+  fromEmail       String    @map("from_email") @db.VarChar(191)
+  replyTo         String?   @map("reply_to") @db.VarChar(191)
+  lastTestAt      DateTime? @map("last_test_at")
+  lastTestOk      Boolean?  @map("last_test_ok")
+  lastError       String?   @map("last_error") @db.VarChar(500)
+  updatedByUserId String?   @map("updated_by_user_id") @db.Char(36)
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+
+  @@map("tenant_email_settings")
+}
+
+// ───────────────────────── Files ─────────────────────────
+// Uploaded files live on the app server's disk (STORAGE_DIR/tenants/<tenantId>/…),
+// never in a public folder. They are served only through permission-checked,
+// short-lived signed links, and every open is logged. If the institute connected
+// Google Drive, files are also copied there; the server copy can later be removed
+// (localDeletedAt) once the institute agreed, and is then served from Drive.
+
+enum FilePurpose {
+  material // study material for a batch or everyone
+  branding // logo / website images (public)
+  document // other private documents
+}
+
+model StoredFile {
+  id              String      @id @default(uuid()) @db.Char(36)
+  tenantId        String      @map("tenant_id") @db.Char(36)
+  purpose         FilePurpose
+  originalName    String      @map("original_name") @db.VarChar(255)
+  mimeType        String      @map("mime_type") @db.VarChar(120)
+  sizeBytes       Int         @map("size_bytes")
+  sha256          String      @db.Char(64)
+  /// Path under STORAGE_DIR. Never shown to users.
+  storageKey      String      @unique @map("storage_key") @db.VarChar(400)
+  /// Set when the server copy was removed (file lives only in Google Drive).
+  localDeletedAt  DateTime?   @map("local_deleted_at")
+  driveAccountId  String?     @map("drive_account_id") @db.Char(36)
+  driveFileId     String?     @map("drive_file_id") @db.VarChar(128)
+  driveSyncedAt   DateTime?   @map("drive_synced_at")
+  driveAttempts   Int         @default(0) @map("drive_attempts")
+  driveError      String?     @map("drive_error") @db.VarChar(300)
+  createdByUserId String      @map("created_by_user_id") @db.Char(36)
+  deletedAt       DateTime?   @map("deleted_at")
+  createdAt       DateTime    @default(now()) @map("created_at")
+  updatedAt       DateTime    @updatedAt @map("updated_at")
+
+  tenant       Tenant          @relation(fields: [tenantId], references: [id])
+  driveAccount DriveAccount?   @relation(fields: [driveAccountId], references: [id])
+  materials    Material[]
+  accessLogs   FileAccessLog[]
+
+  @@index([tenantId, purpose, createdAt])
+  @@index([tenantId, driveSyncedAt])
+  @@map("stored_files")
+}
+
+/// Every time someone opens or downloads a file.
+model FileAccessLog {
+  id        String   @id @default(uuid()) @db.Char(36)
+  tenantId  String   @map("tenant_id") @db.Char(36)
+  fileId    String   @map("file_id") @db.Char(36)
+  userId    String?  @map("user_id") @db.Char(36)
+  ip        String?  @db.VarChar(64)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  tenant Tenant     @relation(fields: [tenantId], references: [id])
+  file   StoredFile @relation(fields: [fileId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, createdAt])
+  @@index([fileId, createdAt])
+  @@map("file_access_logs")
+}
+
+enum DriveAccountStatus {
+  active
+  reconnect // Google refused the token (password changed / access removed)
+  disconnected
+}
+
+/// A Google account an institute connected for file storage (scope drive.file:
+/// Classora only sees files it created).
+model DriveAccount {
+  id                String             @id @default(uuid()) @db.Char(36)
+  tenantId          String             @map("tenant_id") @db.Char(36)
+  googleEmail       String             @map("google_email") @db.VarChar(191)
+  /// AES-256-GCM (lib/secret-box). Never returned by the API.
+  refreshTokenEnc   String             @map("refresh_token_enc") @db.Text
+  /// "Classora – <institute>" folder in that Drive
+  folderId          String?            @map("folder_id") @db.VarChar(128)
+  status            DriveAccountStatus @default(active)
+  quotaLimitBytes   BigInt?            @map("quota_limit_bytes")
+  quotaUsedBytes    BigInt?            @map("quota_used_bytes")
+  quotaCheckedAt    DateTime?          @map("quota_checked_at")
+  lastError         String?            @map("last_error") @db.VarChar(300)
+  connectedByUserId String             @map("connected_by_user_id") @db.Char(36)
+  createdAt         DateTime           @default(now()) @map("created_at")
+  updatedAt         DateTime           @updatedAt @map("updated_at")
+
+  tenant Tenant       @relation(fields: [tenantId], references: [id])
+  files  StoredFile[]
+
+  @@unique([tenantId, googleEmail])
+  @@index([status])
+  @@map("drive_accounts")
+}
+
+/// Whether the server keeps a copy of files that are safely in Google Drive.
+/// Changed only by a super admin, with the institute's recorded agreement.
+model TenantStorageSettings {
+  id               String    @id @default(uuid()) @db.Char(36)
+  tenantId         String    @unique @map("tenant_id") @db.Char(36)
+  /// true = keep server copies (default); false = remove them once in Drive
+  keepServerCopy   Boolean   @default(true) @map("keep_server_copy")
+  consentNote      String?   @map("consent_note") @db.VarChar(500)
+  decidedByUserId  String?   @map("decided_by_user_id") @db.Char(36)
+  decidedAt        DateTime? @map("decided_at")
+  /// "Bring files back": download Drive-only files to the server again.
+  restoreRequested Boolean   @default(false) @map("restore_requested")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+
+  @@map("tenant_storage_settings")
+}
+
+/// Platform-wide settings edited by the super admin (secrets encrypted).
+model PlatformSetting {
+  id              String   @id @default(uuid()) @db.Char(36)
+  key             String   @unique @db.VarChar(100)
+  /// Plain value (non-secret) …
+  value           String?  @db.Text
+  /// … or encrypted value (secret). Never returned by the API.
+  valueEnc        String?  @map("value_enc") @db.Text
+  updatedByUserId String?  @map("updated_by_user_id") @db.Char(36)
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  @@map("platform_settings")
+}
+
+// ───────────────────────── Institute payments ─────────────────────────
+// Money goes straight to the institute: its own Razorpay or Cashfree account, or
+// its own UPI ID (students pay, enter the transaction id, staff confirm).
+
+enum PaymentProvider {
+  none
+  razorpay
+  cashfree
+  mock // development / tests only
+}
+
+model TenantPaymentSettings {
+  id                       String          @id @default(uuid()) @db.Char(36)
+  tenantId                 String          @unique @map("tenant_id") @db.Char(36)
+  provider                 PaymentProvider @default(none)
+  razorpayKeyId            String?         @map("razorpay_key_id") @db.VarChar(100)
+  razorpayKeySecretEnc     String?         @map("razorpay_key_secret_enc") @db.Text
+  razorpayWebhookSecretEnc String?         @map("razorpay_webhook_secret_enc") @db.Text
+  cashfreeAppId            String?         @map("cashfree_app_id") @db.VarChar(100)
+  cashfreeSecretEnc        String?         @map("cashfree_secret_enc") @db.Text
+  /// true = Cashfree sandbox (test) environment
+  cashfreeSandbox          Boolean         @default(false) @map("cashfree_sandbox")
+  upiEnabled               Boolean         @default(false) @map("upi_enabled")
+  upiId                    String?         @map("upi_id") @db.VarChar(100)
+  upiName                  String?         @map("upi_name") @db.VarChar(100)
+  upiNote                  String?         @map("upi_note") @db.VarChar(300)
+  updatedByUserId          String?         @map("updated_by_user_id") @db.Char(36)
+  createdAt                DateTime        @default(now()) @map("created_at")
+  updatedAt                DateTime        @updatedAt @map("updated_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+
+  @@map("tenant_payment_settings")
+}
+
+enum UpiClaimStatus {
+  pending
+  confirmed
+  rejected
+}
+
+/// "I paid by UPI": the student's claim, waiting for staff to check their bank app.
+model UpiPaymentClaim {
+  id                String         @id @default(uuid()) @db.Char(36)
+  tenantId          String         @map("tenant_id") @db.Char(36)
+  invoiceId         String         @map("invoice_id") @db.Char(36)
+  membershipId      String         @map("membership_id") @db.Char(36)
+  amount            Int // paise
+  /// 12-digit UPI transaction reference (UTR). Usable once per institute.
+  utr               String         @db.VarChar(22)
+  status            UpiClaimStatus @default(pending)
+  submittedByUserId String         @map("submitted_by_user_id") @db.Char(36)
+  reviewedByUserId  String?        @map("reviewed_by_user_id") @db.Char(36)
+  reviewedAt        DateTime?      @map("reviewed_at")
+  rejectReason      String?        @map("reject_reason") @db.VarChar(300)
+  paymentId         String?        @map("payment_id") @db.Char(36)
+  createdAt         DateTime       @default(now()) @map("created_at")
+  updatedAt         DateTime       @updatedAt @map("updated_at")
+
+  tenant     Tenant     @relation(fields: [tenantId], references: [id])
+  invoice    FeeInvoice @relation(fields: [invoiceId], references: [id])
+  membership Membership @relation(fields: [membershipId], references: [id])
+
+  @@unique([tenantId, utr])
+  @@index([tenantId, status, createdAt])
+  @@index([invoiceId])
+  @@map("upi_payment_claims")
+}

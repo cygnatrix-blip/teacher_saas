@@ -1,0 +1,10 @@
+{
+  "description": "Enables independent teachers and tutors in India to create branded online coaching platforms where students and parents manage attendance, fees, test results, and course materials through a mobile-first interface.",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}
