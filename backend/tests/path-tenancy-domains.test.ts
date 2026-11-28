@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { checkDomain, pingToken } from '../src/services/domain.service';
+import { env } from '../src/config/env';
 import { APP_HOST, auth, createTenant, createUser, makeApp, prisma, tokenFor } from './helpers';
 
 const uid = () => randomBytes(3).toString('hex');
@@ -202,6 +203,56 @@ describe('custom domain lifecycle', () => {
     expect(del.statusCode).toBe(204);
     expect((await prisma.tenantDomain.findUniqueOrThrow({ where: { id: www.id } })).status).toBe('disabled');
     expect((await app.inject({ method: 'GET', url: '/api/v1/public/site', headers: { host: `www.${domain}` } })).json().code).toBe('TENANT_REQUIRED');
+  });
+
+  it('www can CNAME to the apex: what counts is that the name ends at our IPs', async () => {
+    const T = await createTenant('pro');
+    const domain = `alias-${uid()}.in`;
+    const [, www] = (await addDomain(T, domain)).json().items;
+    await mockGoodDns(domain);
+    vi.spyOn(dnsPromises, 'resolveCname').mockResolvedValue([domain]); // www → apex
+    expect(await checkDomain(www.id)).toMatchObject({ status: 'active' });
+
+    // …but a CNAME that ends somewhere else is refused, with the reason.
+    vi.spyOn(dnsPromises, 'resolve4').mockResolvedValue(['198.51.100.7']);
+    const row = await prisma.tenantDomain.update({ where: { id: www.id }, data: { status: 'requested', verifiedAt: null } });
+    const r = await checkDomain(row.id);
+    expect(r).toMatchObject({ status: 'requested' });
+    expect(r?.checkError).toContain('198.51.100.7');
+  });
+
+  it('parked hosting (Hostinger): DNS ok → waits for "Mark as parked" → HTTPS → active', async () => {
+    const mode = env.CUSTOM_DOMAIN_HOSTING;
+    env.CUSTOM_DOMAIN_HOSTING = 'parked';
+    try {
+      const T = await createTenant('pro');
+      const domain = `parked-${uid()}.in`;
+      const [apex] = (await addDomain(T, domain, false)).json().items;
+      await mockGoodDns(domain);
+
+      // DNS right, not on the server yet: served over HTTP, HTTPS pending, clear next step.
+      const waiting = await checkDomain(apex.id);
+      expect(waiting).toMatchObject({ status: 'verified', sslStatus: 'pending', parkedAt: null });
+      expect(waiting?.checkError).toContain('Waiting for the Classora team');
+      const outbox = await prisma.emailOutbox.findMany({ where: { template: 'admin.domain_parking', tenantId: T.tenant.id } });
+      expect(outbox.length).toBeGreaterThan(0);
+      expect(outbox[0].subject).toContain(domain);
+
+      // Platform queue says how domains are hosted; the institute can't mark it parked.
+      const q = await app.inject({ method: 'GET', url: `/api/v1/platform/domains?search=${domain}`, headers: auth(platformToken, APP_HOST) });
+      expect(q.json().hosting).toMatchObject({ mode: 'parked' });
+      const notAllowed = await app.inject({ method: 'POST', url: `/api/v1/platform/domains/${apex.id}/parked`, headers: auth(T.token, APP_HOST), payload: { parked: true } });
+      expect(notAllowed.statusCode).toBe(403);
+
+      // Super admin parked it in hPanel → HTTPS probe (off in tests) → active.
+      const parked = await app.inject({ method: 'POST', url: `/api/v1/platform/domains/${apex.id}/parked`, headers: auth(platformToken, APP_HOST), payload: { parked: true } });
+      expect(parked.statusCode).toBe(200);
+      expect(parked.json().domain).toMatchObject({ status: 'active', sslStatus: 'issued' });
+      expect(parked.json().domain.parkedAt).toBeTruthy();
+      expect(await prisma.auditLog.count({ where: { action: 'domain.parked', entityId: apex.id } })).toBe(1);
+    } finally {
+      env.CUSTOM_DOMAIN_HOSTING = mode;
+    }
   });
 
   it('platform team sees the domain queue with DNS instructions', async () => {

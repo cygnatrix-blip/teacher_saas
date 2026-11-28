@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { Prisma } from '@prisma/client';
 import { z } from 'zod';
+import { env } from '../../config/env';
 import { prisma, isUniqueViolation } from '../../lib/prisma';
 import { AppError, Errors } from '../../lib/errors';
 import { parse } from '../../lib/validate';
@@ -13,7 +14,7 @@ import { requirePlatformAdmin } from '../../plugins/auth';
 import { requireAppHost } from '../../plugins/tenant';
 import { isSlugTaken } from '../onboarding/onboarding.routes';
 import { presentDomain } from '../admin/website';
-import { DomainError, checkDomain, disableDomain, requestDomain } from '../../services/domain.service';
+import { DomainError, checkDomain, disableDomain, markParked, requestDomain } from '../../services/domain.service';
 import { notify } from '../../services/notify.service';
 import { deleteTenantPermanently } from '../../services/tenant-deletion.service';
 import { platformIntegrationRoutes } from './platform-integrations.routes';
@@ -205,11 +206,15 @@ const platform = {
       }),
       prisma.tenantDomain.count({ where }),
     ]);
-    return paginated(
-      items.map((d) => ({ ...presentDomain(d), tenant: d.tenant, consecutiveFailures: d.consecutiveFailures })),
-      total,
-      q,
-    );
+    return {
+      ...paginated(
+        items.map((d) => ({ ...presentDomain(d), tenant: d.tenant, consecutiveFailures: d.consecutiveFailures })),
+        total,
+        q,
+      ),
+      // How domains get onto the server; "parked" adds a manual hosting-panel step.
+      hosting: { mode: env.CUSTOM_DOMAIN_HOSTING, appHost: env.APP_HOST, ips: env.CUSTOM_DOMAIN_IPS, target: env.CUSTOM_DOMAIN_TARGET },
+    };
   },
 
   /** Add a domain on a teacher's behalf (no plan check: platform override). */
@@ -234,6 +239,17 @@ const platform = {
     const d = await checkDomain(id);
     if (!d) throw Errors.notFound('Domain');
     return { domain: presentDomain(d) };
+  },
+
+  /** Hosting panel step done (or undone): the domain is / isn't a parked domain of our site. */
+  async parkDomain(req: FastifyRequest) {
+    const { id } = parse(idParam, req.params);
+    const { parked } = parse(z.object({ parked: z.boolean() }), req.body ?? {});
+    const before = await prisma.tenantDomain.findUnique({ where: { id } });
+    if (!before || before.status === 'disabled') throw Errors.notFound('Domain');
+    const d = await markParked(id, parked);
+    await audit({ ...actor(req), tenantId: before.tenantId, action: parked ? 'domain.parked' : 'domain.unparked', entity: 'tenant_domain', entityId: id });
+    return { domain: presentDomain(d!) };
   },
 
   async disableDomain(req: FastifyRequest) {
@@ -313,6 +329,7 @@ export async function platformRoutes(app: FastifyInstance) {
   app.get('/domains', platform.domains);
   app.get('/activity', activity);
   app.post('/domains/:id/verify', platform.verifyDomain);
+  app.post('/domains/:id/parked', platform.parkDomain);
   app.post('/domains/:id/disable', platform.disableDomain);
   app.get('/plans', platform.plans);
   app.put('/plans', platform.putPlans);

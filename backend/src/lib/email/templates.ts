@@ -81,6 +81,17 @@ export const platformEmails = {
       footer: PLATFORM_FOOTER,
     }),
 
+  domainNeedsParking: (o: { domain: string; institute: string; appHost: string; consoleUrl: string }) =>
+    render(`Connect ${o.domain} on the server`, {
+      heading: 'A custom domain is ready to connect',
+      paragraphs: [
+        `${o.institute} set up the DNS for ${o.domain} correctly.`,
+        `Next: in hPanel open Websites → ${o.appHost} → Domains → Parked domains and add ${o.domain}. Then press "Mark as parked" on the Domains page. It goes live once HTTPS answers.`,
+      ],
+      button: { label: 'Open domains', url: o.consoleUrl },
+      footer: 'Classora platform console',
+    }),
+
   rejected: (o: { name: string; institute: string; reason: string; fixUrl: string }) =>
     render(`About your application: ${o.institute}`, {
       heading: 'We could not approve your application yet',

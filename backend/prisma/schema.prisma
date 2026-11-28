@@ -218,6 +218,9 @@ model TenantDomain {
   checkError          String?      @map("check_error") @db.VarChar(300)
   consecutiveFailures Int          @default(0) @map("consecutive_failures")
   requestedByUserId   String?      @map("requested_by_user_id") @db.Char(36)
+  /// Hosting with CUSTOM_DOMAIN_HOSTING=parked (Hostinger): when the platform team added
+  /// this domain to the web server (hPanel parked domain). HTTPS is only checked after it.
+  parkedAt            DateTime?    @map("parked_at")
   createdAt           DateTime     @default(now()) @map("created_at")
   updatedAt           DateTime     @updatedAt @map("updated_at")
 

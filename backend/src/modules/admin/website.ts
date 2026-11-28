@@ -70,6 +70,7 @@ export const presentDomain = (d: TenantDomain) => ({
   activatedAt: d.activatedAt,
   lastCheckedAt: d.lastCheckedAt,
   problem: d.checkError,
+  parkedAt: d.parkedAt,
   dns: d.status === 'active' || d.status === 'disabled' ? null : dnsInstructions(d),
 });
 

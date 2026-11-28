@@ -60,6 +60,21 @@ export const notify = {
       );
     }),
 
+  /** Platform admins: a custom domain's DNS is right and it must be added in the hosting panel. */
+  domainNeedsParking: (domainId: string) =>
+    safely('domainNeedsParking', async () => {
+      const d = await prisma.tenantDomain.findUnique({ where: { id: domainId }, include: { tenant: { select: { id: true, name: true } } } });
+      if (!d) return;
+      const admins = await prisma.user.findMany({ where: { isPlatformAdmin: true, email: { not: null } }, select: { email: true, name: true } });
+      await enqueueEmails(
+        admins.map((a) => ({
+          tenantId: d.tenant.id, transport: 'platform' as const, to: a.email, toName: a.name, template: 'admin.domain_parking',
+          dedupeKey: `admin.domain_parking:${d.id}:${d.verificationToken}:${a.email}`,
+          email: platformEmails.domainNeedsParking({ domain: d.domain, institute: d.tenant.name, appHost: env.APP_HOST, consoleUrl: `${env.APP_URL}/platform/domains` }),
+        })),
+      );
+    }),
+
   approved: (tenantId: string) =>
     safely('approved', async () => {
       const t = await applicant(tenantId);

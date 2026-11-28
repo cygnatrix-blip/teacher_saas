@@ -91,6 +91,14 @@ teacher_saas/
 - The API is **same-origin** on every host: the proxy serves `/api` next to the SPA. Production needs no CORS. CORS exists only for local development.
 - **Redis is optional.** Without `REDIS_URL` the cache and rate limiter use process memory. That is fine for one process in dev, and wrong for several API processes in production. The worker needs Redis. Without Redis, run jobs from cron with `npm run job -- <name>` (see §10).
 - Caddy config, DNS records and the custom-domain flow are documented in [backend/README.md](../backend/README.md).
+- **Custom domains on Hostinger** (`CUSTOM_DOMAIN_HOSTING=parked`). Hostinger can't issue certificates on demand the way Caddy can, so a person adds each domain to the server. The steps:
+  1. The institute adds `rahulclasses.in` and/or `www.rahulclasses.in` and creates the records shown:
+     - a **TXT** `_classora-challenge.<name>` proving ownership. It is required: our server IP is shared hosting, so pointing at it proves nothing;
+     - an **A** record to `CUSTOM_DOMAIN_IPS`, or a **CNAME** to `CUSTOM_DOMAIN_TARGET`. `www` may also CNAME to the apex; the check looks at where the name finally resolves.
+  2. When DNS passes, the domain is `verified` (served over HTTP, HTTPS pending) and every super admin gets an email.
+  3. The super admin adds the domain in hPanel → Websites → `classora.cygnatrix.com` → Domains → Parked domains, then presses **Mark as parked** (`POST /platform/domains/:id/parked`).
+  4. Hostinger issues the certificate. The HTTPS probe (`/.well-known/classora/ping`) then makes the domain `active`. Use **Retry HTTPS**, or wait for the 10-minute job.
+  5. When a domain is removed, also remove it from Parked domains in hPanel.
 
 ---
 
@@ -386,7 +394,7 @@ Jobs fan out per tenant, so one tenant's failure doesn't block the others. Every
 ## 10a. Super admin console
 
 The console has these pages: Teachers, Approvals, **Domains**, **File storage**, **Integrations**, Subscriptions, Plans, Activity and Settings.
-- **Domains** shows each domain's status, the exact DNS records with copy buttons, last check, failure count and error, plus **Check now** and **Remove**.
+- **Domains** shows each domain's status, the exact DNS records with copy buttons, last check, failure count and error, plus **Check now** and **Remove**. In parked mode it also shows the hPanel steps and **Mark as parked** / **Retry HTTPS** / **Not parked**.
 - **Integrations** holds the Google keys (with a step-by-step guide), the platform email status and a payments note.
 - **File storage** shows server and Drive usage per institute, with the consent-gated copy removal and restore.
 - **Not real yet:** subscription renewal dates and "paid" are browser-only placeholders until platform billing exists, and the Settings page says so instead of showing switches that don't work.

@@ -3017,7 +3017,7 @@ export function AdminSettings() {
                       </button>
                     </span>
                   </div>
-                  {d.problem && <small className="field-error">{d.problem}</small>}
+                  {d.problem && <small className={d.status === "verified" ? "inline-note" : "field-error"}>{d.problem}</small>}
                   {d.dns && (
                     <div className="data-table">
                       {d.dns.records.map((r) => (

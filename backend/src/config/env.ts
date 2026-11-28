@@ -39,6 +39,13 @@ const schema = z.object({
   CUSTOM_DOMAIN_TARGET: z.string().default('custom.classora.cygnatrix.com'),
   /** Apex domains (rahulclasses.in) can't use CNAME: A records must point to these IPs. */
   CUSTOM_DOMAIN_IPS: z.string().default('').transform(csv),
+  /**
+   * How a verified custom domain gets onto the web server and gets HTTPS:
+   *  auto_tls = a proxy issues certificates on demand (Caddy, see /internal/domain-check);
+   *  parked   = the platform team adds it as a parked domain in the hosting panel
+   *             (Hostinger), then presses "Mark as parked"; the host issues HTTPS.
+   */
+  CUSTOM_DOMAIN_HOSTING: z.enum(['auto_tls', 'parked']).default('auto_tls'),
   /** Optional IPv6 equivalents; if empty, any AAAA record on a custom domain is an error. */
   CUSTOM_DOMAIN_IPV6: z.string().default('').transform(csv),
   /** Probe https://<domain>/.well-known/classora/ping after DNS passes (disable in dev). */

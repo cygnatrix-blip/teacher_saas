@@ -74,10 +74,19 @@ interface DomainRow {
   activatedAt: string | null
   lastCheckedAt: string | null
   problem: string | null
+  parkedAt: string | null
   consecutiveFailures: number
   dns: { records: { type: string; name: string; value: string; purpose: string }[]; notes: string[] } | null
   tenant: { id: string; name: string; slug: string; plan: string }
 }
+interface DomainHosting {
+  mode: "auto_tls" | "parked"
+  appHost: string
+  ips: string[]
+  target: string
+}
+/** DNS is right but the domain isn't on the web server yet (parked hosting only). */
+const needsParking = (d: DomainRow, h?: DomainHosting) => h?.mode === "parked" && d.status === "verified" && !d.parkedAt
 const DOMAIN_TONE: Record<DomainStatus, "neutral" | "success" | "warning" | "brand" | "danger"> = {
   requested: "warning",
   verified: "brand",
@@ -98,18 +107,32 @@ export function PlatformDomains() {
   const [status, setStatus] = useState<"" | DomainStatus>("")
   const [search, setSearch] = useState("")
   const q = new URLSearchParams({ limit: "100", ...(status ? { status } : {}), ...(search.trim() ? { search: search.trim() } : {}) })
-  const { data, error, loading, reload } = usePlatformData<{ items: DomainRow[]; total: number }>(`/domains?${q}`)
+  const { data, error, loading, reload } = usePlatformData<{ items: DomainRow[]; total: number; hosting?: DomainHosting }>(`/domains?${q}`)
   const [open, setOpen] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const items = data?.items ?? []
+  const hosting = data?.hosting
+  const parked = hosting?.mode === "parked"
   const count = (s: DomainStatus) => items.filter((d) => d.status === s).length
+  const toPark = items.filter((d) => needsParking(d, hosting)).length
 
-  const act = async (id: string, action: "verify" | "disable", confirmText?: string) => {
+  const act = async (id: string, action: "verify" | "disable" | "parked" | "unparked", confirmText?: string) => {
     if (confirmText && !window.confirm(confirmText)) return
     setBusy(id)
     try {
-      const r = await api<{ domain: DomainRow }>("POST", `/platform/domains/${id}/${action}`)
-      toast(action === "verify" ? `Checked: ${DOMAIN_LABEL[r.domain.status]}` : "Domain removed")
+      const r =
+        action === "parked" || action === "unparked"
+          ? await api<{ domain: DomainRow }>("POST", `/platform/domains/${id}/parked`, { parked: action === "parked" })
+          : await api<{ domain: DomainRow }>("POST", `/platform/domains/${id}/${action}`)
+      toast(
+        action === "disable"
+          ? "Domain removed"
+          : action === "unparked"
+            ? "Marked as not parked"
+            : r.domain.status === "active"
+              ? "Live with HTTPS"
+              : `Checked: ${r.domain.problem ?? DOMAIN_LABEL[r.domain.status]}`,
+      )
       await reload()
     } catch (e) {
       toast(errorMessage(e))
@@ -127,10 +150,30 @@ export function PlatformDomains() {
       />
       <div className="quick-stats admin-stats">
         <StatCard label="Waiting for DNS" value={String(count("requested"))} detail="Records not found yet" icon="Hourglass" tone="warning" />
-        <StatCard label="Waiting for HTTPS" value={String(count("verified"))} detail="Certificate being issued" icon="ShieldCheck" tone="brand" />
+        {parked ? (
+          <StatCard label="Add in hPanel" value={String(toPark)} detail="DNS correct, not parked yet" icon="ServerCog" tone={toPark ? "warning" : "brand"} />
+        ) : (
+          <StatCard label="Waiting for HTTPS" value={String(count("verified"))} detail="Certificate being issued" icon="ShieldCheck" tone="brand" />
+        )}
         <StatCard label="Live" value={String(count("active"))} detail="Serving the institute’s site" icon="Globe" tone="success" />
         <StatCard label="Broken" value={String(count("failed"))} detail="DNS stopped pointing to us" icon="TriangleAlert" tone="warning" />
       </div>
+      {parked && hosting && (
+        <section className="callout callout-info domain-howto">
+          <strong>How custom domains go live on this server</strong>
+          <ol>
+            <li>
+              The institute adds its domain and creates the DNS records shown (a TXT record proving ownership, and an A record to{" "}
+              {hosting.ips.join(", ") || "our server IP"} or a CNAME to {hosting.target}).
+            </li>
+            <li>When DNS checks pass, you get an email. In hPanel open Websites → {hosting.appHost} → Domains → Parked domains, and add the domain.</li>
+            <li>
+              Press <b>Mark as parked</b>. It goes live once HTTPS answers. If the certificate isn’t ready yet, press <b>Retry HTTPS</b> later; we also retry every 10 minutes.
+            </li>
+            <li>When you remove a domain here, also remove it from Parked domains in hPanel.</li>
+          </ol>
+        </section>
+      )}
       <div className="toolbar">
         <input className="control" placeholder="Search domain or institute link" value={search} onChange={(e) => setSearch(e.target.value)} />
         <select className="control" value={status} onChange={(e) => setStatus(e.target.value as typeof status)}>
@@ -160,7 +203,9 @@ export function PlatformDomains() {
                   {d.isPrimary ? " · primary" : ""}
                 </small>
               </div>
-              <Badge tone={DOMAIN_TONE[d.status]}>{DOMAIN_LABEL[d.status]}</Badge>
+              <Badge tone={needsParking(d, hosting) ? "warning" : DOMAIN_TONE[d.status]}>
+                {needsParking(d, hosting) ? "DNS OK · add in hPanel" : DOMAIN_LABEL[d.status]}
+              </Badge>
             </header>
             <dl className="domain-facts">
               <div>
@@ -175,6 +220,12 @@ export function PlatformDomains() {
                 <dt>Live since</dt>
                 <dd>{fmtWhen(d.activatedAt)}</dd>
               </div>
+              {parked && (
+                <div>
+                  <dt>Parked in hPanel</dt>
+                  <dd>{d.parkedAt ? fmtWhen(d.parkedAt) : "Not yet"}</dd>
+                </div>
+              )}
               <div>
                 <dt>HTTPS</dt>
                 <dd>{d.sslStatus}</dd>
@@ -184,10 +235,19 @@ export function PlatformDomains() {
                 <dd className={d.consecutiveFailures ? "text-danger" : ""}>{d.consecutiveFailures}</dd>
               </div>
             </dl>
-            {d.problem && (
-              <p className="domain-problem">
-                <Icon name="TriangleAlert" size={14} /> {d.problem}
-              </p>
+            {needsParking(d, hosting) && hosting ? (
+              <div className="domain-next">
+                <p>
+                  <Icon name="ListChecks" size={14} /> <b>Next:</b> hPanel → Websites → {hosting.appHost} → Domains → Parked domains → add
+                </p>
+                <CopyField value={d.domain} label="domain" />
+              </div>
+            ) : (
+              d.problem && (
+                <p className="domain-problem">
+                  <Icon name="TriangleAlert" size={14} /> {d.problem}
+                </p>
+              )
             )}
             {d.dns && (
               <>
@@ -227,14 +287,24 @@ export function PlatformDomains() {
             )}
             {d.status !== "disabled" && (
               <div className="row-actions">
+                {needsParking(d, hosting) && (
+                  <Button icon="Check" disabled={busy === d.id} onClick={() => void act(d.id, "parked", `Did you add ${d.domain} as a parked domain of ${hosting?.appHost} in hPanel?`)}>
+                    Mark as parked
+                  </Button>
+                )}
                 <Button variant="secondary" icon="RefreshCw" disabled={busy === d.id} onClick={() => void act(d.id, "verify")}>
-                  {busy === d.id ? "Checking…" : "Check now"}
+                  {busy === d.id ? "Checking…" : parked && d.parkedAt && d.sslStatus !== "issued" ? "Retry HTTPS" : "Check now"}
                 </Button>
+                {parked && d.parkedAt && (
+                  <Button variant="ghost" icon="Undo2" disabled={busy === d.id} onClick={() => void act(d.id, "unparked", `Mark ${d.domain} as NOT parked? Use this if you removed it in hPanel.`)}>
+                    Not parked
+                  </Button>
+                )}
                 <Button
                   variant="ghost"
                   icon="Trash2"
                   disabled={busy === d.id}
-                  onClick={() => void act(d.id, "disable", `Remove ${d.domain}? The institute’s site keeps working at /${d.tenant.slug}.`)}
+                  onClick={() => void act(d.id, "disable", `Remove ${d.domain}? The institute’s site keeps working at /${d.tenant.slug}.${parked ? " Also remove it from Parked domains in hPanel." : ""}`)}
                 >
                   Remove
                 </Button>

@@ -116,3 +116,9 @@
   .domain-card { padding: var(--space-4); }
   .control, input, select, textarea { font-size: 16px; } /* stops iPhone zooming into fields */
 }
+
+/* Custom domains: hosting-panel (parked domain) step */
+.domain-howto { margin-bottom: 16px; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--brand-soft); padding: 14px 16px; font-size: var(--text-sm); }
+.domain-howto ol { margin: 8px 0 0; padding-left: 20px; display: grid; gap: 4px; }
+.domain-next { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; border-radius: var(--radius-sm); background: var(--warning-soft); padding: 8px 10px; font-size: var(--text-sm); }
+.domain-next p { display: flex; align-items: center; gap: 6px; margin: 0; }

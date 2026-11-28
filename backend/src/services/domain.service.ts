@@ -5,6 +5,7 @@ import { env } from '../config/env';
 import { prisma } from '../lib/prisma';
 import { hmac } from '../lib/crypto';
 import { invalidateTenantCache } from '../plugins/tenant';
+import { notify } from './notify.service';
 
 /**
  * Custom domain lifecycle
@@ -15,9 +16,17 @@ import { invalidateTenantCache } from '../plugins/tenant';
  *   any ──remove──▶ disabled
  *
  * DNS ok = ownership TXT  _classora-challenge.<domain> = "classora-verify=<token>"
- *        + routing:  subdomain → CNAME CUSTOM_DOMAIN_TARGET,  apex → A CUSTOM_DOMAIN_IPS
- * verified/active domains are served; Caddy issues TLS on demand for them
- * (see /internal/domain-check).
+ *        + routing: the name ends at our server. Either a CNAME to CUSTOM_DOMAIN_TARGET,
+ *          or A records (directly, or through a CNAME such as www → apex) that are all
+ *          CUSTOM_DOMAIN_IPS.
+ * The TXT record matters: our server IP is shared hosting, so "points to our IP" alone
+ * doesn't prove the institute owns the domain.
+ *
+ * HTTPS (CUSTOM_DOMAIN_HOSTING):
+ *   auto_tls: Caddy issues TLS on demand for verified domains (see /internal/domain-check).
+ *   parked:   after DNS is ok the domain waits for the platform team to add it as a
+ *             parked domain in the hosting panel and press "Mark as parked"; the host
+ *             then issues the certificate and the HTTPS probe makes it active.
  */
 
 /** Hostname shape check (punycode/IDN must be submitted as xn--). */
@@ -47,10 +56,14 @@ export function dnsInstructions(d: Pick<TenantDomain, 'domain' | 'verificationTo
   const routing = looksApex(d.domain)
     ? env.CUSTOM_DOMAIN_IPS.map((ip) => ({ type: 'A', name: d.domain, value: ip, purpose: 'routing' }))
     : [{ type: 'CNAME', name: d.domain, value: env.CUSTOM_DOMAIN_TARGET, purpose: 'routing' }];
+  const www = d.domain.startsWith('www.') ? d.domain.slice(4) : null;
   return {
     records: [{ type: 'TXT', name: d.verificationName, value: txtValue(d.verificationToken), purpose: 'ownership' }, ...routing],
     notes: [
+      'Most DNS panels want only the first part in "Name" (e.g. _classora-challenge or _classora-challenge.www); they add the domain themselves.',
       'Remove any other A/AAAA/CNAME records on this name (old website hosting).',
+      ...(env.CUSTOM_DOMAIN_IPV6.length ? [] : ['Don’t add an AAAA (IPv6) record: visitors using IPv6 would not reach your site.']),
+      ...(www && env.CUSTOM_DOMAIN_IPS.length ? [`Already pointing ${www} to us with an A record? Then a CNAME from ${d.domain} to ${www} works too.`] : []),
       'If you use Cloudflare, set the routing record to "DNS only" (grey cloud).',
       'DNS changes can take up to 24–48 hours. We re-check automatically.',
     ],
@@ -73,21 +86,21 @@ async function checkOwnership(d: TenantDomain): Promise<string | null> {
 
 async function checkRouting(domain: string): Promise<string | null> {
   const target = norm(env.CUSTOM_DOMAIN_TARGET);
-  // CNAME (subdomains)
+  let cn: string[] = [];
   try {
-    const cn = (await dns.resolveCname(domain)).map(norm);
-    return cn.includes(target) ? null : `CNAME points to ${cn.join(', ')}; expected ${target}`;
+    cn = (await dns.resolveCname(domain)).map(norm);
   } catch (e) {
     if (!['ENODATA', 'ENOTFOUND'].includes(codeOf(e))) return `DNS lookup failed (${codeOf(e)})`;
   }
-  // A / AAAA (apex)
+  if (cn.includes(target)) return null;
+  // Anything else (A records, or a CNAME such as www → apex) must end at our IPs.
   let v4: string[] = [];
   try {
-    v4 = await dns.resolve4(domain);
+    v4 = await dns.resolve4(domain); // follows CNAMEs
   } catch (e) {
     return codeOf(e) === 'ENOTFOUND' ? 'Domain does not exist in DNS' : `No CNAME or A record yet (${codeOf(e)})`;
   }
-  if (!env.CUSTOM_DOMAIN_IPS.length) return `Use a CNAME to ${target}`;
+  if (!env.CUSTOM_DOMAIN_IPS.length) return cn.length ? `CNAME points to ${cn.join(', ')}; expected ${target}` : `Use a CNAME to ${target}`;
   const foreign = v4.filter((ip) => !env.CUSTOM_DOMAIN_IPS.includes(ip));
   if (foreign.length) return `A record(s) ${foreign.join(', ')} are not ours; expected ${env.CUSTOM_DOMAIN_IPS.join(', ')}`;
   try {
@@ -98,6 +111,16 @@ async function checkRouting(domain: string): Promise<string | null> {
     /* no AAAA: fine */
   }
   return null;
+}
+
+export const AWAITING_PARKING = 'DNS is correct. Waiting for the Classora team to connect the domain on our server (usually within one working day).';
+
+/** Platform team: the domain is now a parked domain on the web server (or no longer). */
+export async function markParked(id: string, parked: boolean) {
+  const d = await prisma.tenantDomain.findUnique({ where: { id } });
+  if (!d || d.status === 'disabled') return null;
+  await prisma.tenantDomain.update({ where: { id }, data: { parkedAt: parked ? (d.parkedAt ?? new Date()) : null } });
+  return checkDomain(id);
 }
 
 /** Token the ping endpoint returns, proving the request reached US over HTTPS. */
@@ -132,6 +155,15 @@ export async function checkDomain(id: string) {
       checkError: dnsError.slice(0, 300),
       ...(goDown ? { status: 'failed', sslStatus: 'pending', isPrimary: false } : {}),
     };
+  } else if (env.CUSTOM_DOMAIN_HOSTING === 'parked' && !d.parkedAt) {
+    // DNS is right; the platform team still has to add it on the web server.
+    data = {
+      consecutiveFailures: 0,
+      verifiedAt: d.verifiedAt ?? now,
+      status: d.status === 'active' ? 'active' : 'verified',
+      sslStatus: 'pending',
+      checkError: AWAITING_PARKING,
+    };
   } else {
     const httpsError = await probeHttps(d.domain);
     data = {
@@ -145,6 +177,9 @@ export async function checkDomain(id: string) {
   }
 
   const updated = await prisma.tenantDomain.update({ where: { id }, data: { ...data, lastCheckedAt: now } });
+  if (!d.verifiedAt && updated.verifiedAt && env.CUSTOM_DOMAIN_HOSTING === 'parked' && !d.parkedAt) {
+    await notify.domainNeedsParking(updated.id);
+  }
   const wasServing = d.status === 'active' || d.status === 'verified';
   const isServing = updated.status === 'active' || updated.status === 'verified';
   if (wasServing !== isServing) await invalidateTenantCache({ hosts: [d.domain] });
@@ -235,6 +270,7 @@ async function claim(tenantId: string, domain: string, byUserId: string) {
     activatedAt: null,
     lastCheckedAt: null,
     checkError: null,
+    parkedAt: null,
     consecutiveFailures: 0,
     requestedByUserId: byUserId,
   };
