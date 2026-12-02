@@ -1005,7 +1005,7 @@ export const examStudent = {
     return { ...r, endReason: r.terminated ? 'left_screen' : null, maxAwaySeconds: exam.maxAwaySeconds };
   },
 
-  /** Score, rank and review. Students and parents. */
+  /** Score, rank and review. Students. */
   async result(db: TenantDb, examId: string, student: Membership) {
     const exam = await examForStudent(db, examId, student);
     const attempts = await myAttempts(db, examId, student.id);

@@ -7,8 +7,7 @@ import { authService } from '../auth/auth.service';
 import { meService, resolveStudent } from './me.service';
 import { submitUpiClaim } from '../../services/upi-claim.service';
 
-const studentQuery = z.object({ studentId: z.string().uuid().optional() });
-const attendanceQuery = studentQuery.extend({ month: monthOnly.optional() });
+const attendanceQuery = z.object({ month: monthOnly.optional() }).passthrough();
 const profileBody = z
   .object({
     name: z.string().trim().min(1).max(120).optional(),
@@ -23,8 +22,7 @@ const upiClaimBody = z.object({
   utr: z.string().trim().transform((v) => v.replace(/\s+/g, '')),
 });
 
-const student = (req: FastifyRequest) =>
-  resolveStudent(req.db!, req.membership!, parse(studentQuery.passthrough(), req.query).studentId);
+const student = (req: FastifyRequest) => resolveStudent(req.db!, req.membership!);
 
 export const meController = {
   dashboard: async (req: FastifyRequest) => meService.dashboard(req.db!, await student(req)),
@@ -54,8 +52,6 @@ export const meController = {
     }
     return meService.updateProfile(req.db, req.user!.id, membership, body);
   },
-
-  children: async (req: FastifyRequest) => ({ items: await meService.children(req.db, req.user!.id) }),
 
   /** Same data as /auth/me "tenants": the caller's own teachers only. */
   teachers: async (req: FastifyRequest) => ({ items: (await authService.me(req.user!.id, null, null)).tenants }),

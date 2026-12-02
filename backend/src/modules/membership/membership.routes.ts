@@ -6,9 +6,9 @@ import { requireTenant } from '../../plugins/tenant';
 import { membershipService } from './membership.service';
 import { phoneSchema } from '../../lib/phone';
 
-// Self-service joins may only request student/parent. Staff/teacher are granted by the owner.
+// Self-service joins are students only. Staff/teacher are granted by the owner.
 const joinSchema = z.object({
-  role: z.enum(['student', 'parent']).default('student'),
+  role: z.literal('student').default('student'),
   displayName: z.string().trim().min(1).max(120).optional(),
   /** Preferred batch (students). Must be an active public batch of this teacher. */
   batchId: z.string().uuid().optional(),

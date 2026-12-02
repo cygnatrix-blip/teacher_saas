@@ -141,7 +141,7 @@ describe('online exams', () => {
     expect(JSON.stringify(ranked)).not.toContain('S1'); // no names of classmates
   });
 
-  it('students outside the exam’s batches, other tenants and parents cannot take it', async () => {
+  it('students outside the exam’s batches and other tenants cannot take it', async () => {
     const examId = await buildExam();
     await req('POST', `/admin/exams/${examId}/publish`, T.token);
     expect((await req('POST', `/me/exams/${examId}/start`, outsider.token)).statusCode).toBe(404);
@@ -155,10 +155,7 @@ describe('online exams', () => {
     // …nor can the other teacher read it.
     expect((await app.inject({ method: 'GET', url: `/api/v1/admin/exams/${examId}`, headers: auth(other.token, other.host) })).statusCode).toBe(404);
 
-    // Parents can't start, students can't use the teacher API.
-    const parent = await createUser('Parent');
-    await addMember(T.tenant.id, parent.id, 'parent');
-    expect((await req('POST', `/me/exams/${examId}/start`, tokenFor(parent.id))).statusCode).toBe(403);
+    // Students can't use the teacher API.
     expect((await req('GET', `/admin/exams/${examId}/results`, s1.token)).statusCode).toBe(403);
   });
 

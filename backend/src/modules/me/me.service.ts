@@ -13,24 +13,10 @@ export function monthRange(month: string) {
   return { gte: new Date(Date.UTC(y, m - 1, 1)), lt: new Date(Date.UTC(y, m, 1)) };
 }
 
-/**
- * Whose data is being viewed: a student sees themself; a parent sees one of their
- * children who is a student of THIS tenant (picked by ?studentId=<user id>).
- */
-export async function resolveStudent(db: TenantDb, me: Membership, studentUserId?: string): Promise<Membership> {
-  if (me.role === 'student') return me;
-  if (me.role !== 'parent') throw Errors.forbidden('Students and parents only');
-
-  const links = await prisma.guardianship.findMany({ where: { parentUserId: me.userId }, select: { studentUserId: true } });
-  const childIds = links.map((l) => l.studentUserId);
-  if (studentUserId && !childIds.includes(studentUserId)) throw Errors.forbidden('Not your child');
-
-  const child = await db.membership.findFirst({
-    where: { userId: studentUserId ?? { in: childIds }, role: 'student', status: 'active' },
-    orderBy: { createdAt: 'asc' },
-  });
-  if (!child) throw new AppError(404, 'NO_LINKED_STUDENT', 'No linked student in this institute');
-  return child;
+/** The signed-in student's own membership (only students have a portal). */
+export async function resolveStudent(_db: TenantDb, me: Membership): Promise<Membership> {
+  if (me.role !== 'student') throw Errors.forbidden('Students only');
+  return me;
 }
 
 async function enrolledBatchIds(db: TenantDb, membershipId: string) {
@@ -168,18 +154,6 @@ export const meService = {
     });
     const m = db && membership && displayName ? await db.membership.update({ where: { id: membership.id }, data: { displayName } }) : membership;
     return { user, membership: m };
-  },
-
-  /** Parent's children, with their membership in THIS tenant only (if any). */
-  async children(db: TenantDb | null, parentUserId: string) {
-    const links = await prisma.guardianship.findMany({
-      where: { parentUserId },
-      include: { student: { select: { id: true, name: true, avatarUrl: true } } },
-    });
-    const here = db
-      ? await db.membership.findMany({ where: { userId: { in: links.map((l) => l.studentUserId) } }, select: { id: true, userId: true, status: true, rollNo: true, displayName: true } })
-      : [];
-    return links.map((l) => ({ ...l.student, membership: here.find((m) => m.userId === l.studentUserId) ?? null }));
   },
 
   /** Create a Razorpay order for the outstanding balance of an invoice. */

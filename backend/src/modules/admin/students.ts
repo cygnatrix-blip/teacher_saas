@@ -15,7 +15,6 @@ import { notify } from '../../services/notify.service';
 const listQuery = pageQuery.extend({
   search: z.string().trim().max(100).optional(),
   status: z.enum(['pending', 'active', 'blocked', 'left']).optional(),
-  role: z.enum(['student', 'parent']).default('student'),
   batchId: z.string().uuid().optional(),
 });
 const emailSchema = z.string().trim().toLowerCase().email('Enter a valid email address').max(191);
@@ -27,17 +26,9 @@ const addBody = z.object({
   phone: phoneSchema.optional(),
   rollNo: z.string().trim().max(32).optional(),
   batchIds: z.array(z.string().uuid()).max(20).default([]),
-  parentEmail: emailSchema.optional(),
-  parentPhone: phoneSchema.optional(),
-  parentName: z.string().trim().min(1).max(120).optional(),
 });
 const batchesBody = z.object({ batchIds: z.array(z.string().uuid()).max(20) });
 const approveBody = z.object({ batchIds: z.array(z.string().uuid()).max(20).optional() }).optional();
-const guardianBody = z.object({
-  email: emailSchema,
-  phone: phoneSchema.optional(),
-  name: z.string().trim().min(1).max(120).optional(),
-});
 const patchBody = z
   .object({
     rollNo: z.string().trim().max(32).nullable().optional(),
@@ -53,11 +44,11 @@ const userPublic = { select: { id: true, name: true, phone: true, email: true, a
 async function getMember(db: TenantDb, id: string) {
   const m = await db.membership.findUnique({ where: { id } });
   // Team members (teacher/staff) are managed only through /admin/staff (owner-only).
-  if (!m || (m.role !== 'student' && m.role !== 'parent')) throw Errors.notFound('Student');
+  if (!m || m.role !== 'student') throw Errors.notFound('Student');
   return m;
 }
 
-async function upsertMember(db: TenantDb, userId: string, role: 'student' | 'parent', extra: Partial<Pick<Membership, 'displayName' | 'rollNo' | 'contactPhone'>>) {
+async function upsertMember(db: TenantDb, userId: string, role: 'student', extra: Partial<Pick<Membership, 'displayName' | 'rollNo' | 'contactPhone'>>) {
   try {
     return await db.membership.create({
       data: { userId, role, status: 'active', joinedAt: new Date(), ...extra } as Prisma.MembershipUncheckedCreateInput,
@@ -118,7 +109,7 @@ const students = {
     const { db } = ctx(req);
     const q = parse(listQuery, req.query);
     const where: Prisma.MembershipWhereInput = {
-      role: q.role,
+      role: 'student',
       ...(q.status ? { status: q.status } : { status: { not: 'left' } }),
       ...(q.batchId ? { batchStudents: { some: { batchId: q.batchId, leftAt: null } } } : {}),
       ...(q.search
@@ -172,18 +163,6 @@ const students = {
       });
     }
 
-    if (body.parentEmail) {
-      if (body.parentEmail === body.email) throw Errors.badRequest('The parent needs a different email from the student');
-      const parent = await findOrCreateUserByEmail(body.parentEmail, body.parentName ?? '');
-      await prisma.guardianship.upsert({
-        where: { parentUserId_studentUserId: { parentUserId: parent.id, studentUserId: user.id } },
-        create: { parentUserId: parent.id, studentUserId: user.id },
-        update: {},
-      });
-      await upsertMember(db, parent.id, 'parent', { contactPhone: body.parentPhone ?? null }).catch((e) => {
-        if (!(e instanceof AppError && e.statusCode === 409)) throw e; // already a member: fine
-      });
-    }
     await audit({ ...actor(req), action: 'membership.add', entity: 'membership', entityId: membership.id, after: membership });
     return reply.status(201).send({ membership });
   },
@@ -193,19 +172,13 @@ const students = {
     const { membershipId } = parse(membershipIdParam, req.params);
     const m = await getMember(db, membershipId);
     const since = new Date(Date.now() - 30 * 86400_000);
-    const [user, batches, attendance, invoices, marks, links] = await Promise.all([
+    const [user, batches, attendance, invoices, marks] = await Promise.all([
       prisma.user.findUnique({ where: { id: m.userId }, ...userPublic }),
       db.batchStudent.findMany({ where: { membershipId: m.id }, include: { batch: { select: { id: true, name: true, subject: true } } } }),
       db.attendance.groupBy({ by: ['status'], where: { membershipId: m.id, date: { gte: since } }, _count: { _all: true } }),
       db.feeInvoice.findMany({ where: { membershipId: m.id }, orderBy: { dueDate: 'desc' }, take: 24, include: { payments: true } }),
       db.testMark.findMany({ where: { membershipId: m.id }, include: { test: { select: { title: true, maxMarks: true, date: true } } }, orderBy: { createdAt: 'desc' }, take: 20 }),
-      prisma.guardianship.findMany({ where: { studentUserId: m.userId }, select: { parentUserId: true } }),
     ]);
-    // Guardians are shown only if they are members of this institute too.
-    const guardians = await db.membership.findMany({
-      where: { userId: { in: links.map((l) => l.parentUserId) }, role: 'parent' },
-      include: { user: userPublic },
-    });
     return {
       membership: m,
       user,
@@ -213,7 +186,6 @@ const students = {
       attendanceLast30Days: Object.fromEntries(attendance.map((a) => [a.status, a._count._all])),
       invoices,
       marks,
-      guardians: guardians.map((g) => ({ membershipId: g.id, status: g.status, ...g.user, phone: g.contactPhone ?? g.user.phone })),
     };
   },
 
@@ -260,34 +232,6 @@ const students = {
   },
   reject: (req: FastifyRequest) => setStatus(req, ['pending'], 'left', 'membership.reject'),
   remove: (req: FastifyRequest) => setStatus(req, ['active', 'pending', 'blocked'], 'left', 'membership.remove'),
-
-  /** Link a parent to a student: parent gets read access to that child here. */
-  async linkGuardian(req: FastifyRequest, reply: FastifyReply) {
-    const { db } = ctx(req);
-    const { membershipId } = parse(membershipIdParam, req.params);
-    const body = parse(guardianBody, req.body);
-    const m = await getMember(db, membershipId);
-    if (m.role !== 'student') throw Errors.badRequest('Parents can only be linked to students');
-    const parent = await findOrCreateUserByEmail(body.email, body.name ?? '');
-    if (parent.id === m.userId) throw Errors.badRequest('A student cannot be their own parent');
-    await prisma.guardianship.upsert({
-      where: { parentUserId_studentUserId: { parentUserId: parent.id, studentUserId: m.userId } },
-      create: { parentUserId: parent.id, studentUserId: m.userId },
-      update: {},
-    });
-    // Ensure an ACTIVE parent membership here (approves a pending parent request too).
-    const existing = await db.membership.findFirst({ where: { userId: parent.id } });
-    const pm = existing
-      ? existing.role === 'teacher' || existing.role === 'staff'
-        ? existing
-        : await db.membership.update({
-            where: { id: existing.id },
-            data: { role: 'parent', status: 'active', joinedAt: existing.joinedAt ?? new Date(), ...(body.phone ? { contactPhone: body.phone } : {}) },
-          })
-      : await upsertMember(db, parent.id, 'parent', { contactPhone: body.phone ?? null });
-    await audit({ ...actor(req), action: 'guardian.link', entity: 'membership', entityId: m.id, after: { parentUserId: parent.id, parentMembershipId: pm.id } });
-    return reply.status(201).send({ parent: { membershipId: pm.id, name: parent.name, email: parent.email, phone: pm.contactPhone ?? parent.phone } });
-  },
 };
 
 export async function studentRoutes(app: FastifyInstance) {
@@ -300,6 +244,5 @@ export async function studentRoutes(app: FastifyInstance) {
   app.post('/students/:membershipId/approve', manage, students.approve);
   app.post('/students/:membershipId/reject', manage, students.reject);
   app.post('/students/:membershipId/remove', manage, students.remove);
-  app.post('/students/:membershipId/guardians', manage, students.linkGuardian);
   app.put('/students/:membershipId/batches', manage, students.setBatches);
 }

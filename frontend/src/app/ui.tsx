@@ -13,7 +13,7 @@ import { setPlatformErrorReporter, usePlatform } from "./platform-store"
 import { api, auth, hasSession, onAuthChange } from "./api"
 import { adminNav, adminNavAccess, appNav, classoraBrand, type Permission, type Tenant } from "./data"
 
-export type Role = "student" | "parent" | "teacher" | "platform"
+export type Role = "student" | "teacher" | "platform"
 type Session = {
   role: Role
   name: string
@@ -59,7 +59,7 @@ export function AppProvider() {
       const saved = JSON.parse(
         localStorage.getItem("classora-session") || "null",
       )
-      if (!saved || !["student", "parent", "teacher", "platform"].includes(saved.role)) return null
+      if (!saved || !["student", "teacher", "platform"].includes(saved.role)) return null
       // Every area is backed by the real API now: no tokens, no session.
       if (!hasSession()) return null
       return saved
@@ -413,7 +413,7 @@ function AccountMenu({ admin = false }: { admin?: boolean }) {
           {session?.name || (admin ? tenant.name : "My account")}
         </strong>
         <small>
-          {admin ? "Teacher account" : session?.role === "parent" ? "Parent account" : "Student account"} · Sign out
+          {admin ? "Teacher account" : "Student account"} · Sign out
         </small>
       </span>
       <Icon name="LogOut" size={15} />

@@ -152,11 +152,10 @@ export function AdminDashboard() {
   const dash = useTenantData<Dashboard>("/admin/dashboard")
   const batches = useActiveBatches()
   const pendingStudents = useMembers({ status: "pending", role: "student", limit: 5 }, people)
-  const pendingParents = useMembers({ status: "pending", role: "parent", limit: 5 }, people)
   const review = useReview()
   const [approving, setApproving] = useState<Member | null>(null)
-  const pending: Member[] = [...(pendingStudents.data?.items ?? []), ...(pendingParents.data?.items ?? [])]
-  const pendingTotal = (pendingStudents.data?.total ?? 0) + (pendingParents.data?.total ?? 0)
+  const pending: Member[] = pendingStudents.data?.items ?? []
+  const pendingTotal = pendingStudents.data?.total ?? 0
   const reviewRequest = async (m: Member, approved: boolean) => {
     try {
       await review(m.id, approved)
@@ -165,7 +164,6 @@ export function AdminDashboard() {
       toast(errorMessage(e))
     }
     void pendingStudents.reload()
-    void pendingParents.reload()
     void dash.reload()
   }
 
@@ -317,7 +315,7 @@ export function AdminDashboard() {
                 <div>
                   <strong>{memberName(m)}</strong>
                   <small>
-                    {m.role === "parent" ? "Parent" : "Student"} · {memberContact(m)} · {timeAgo(m.createdAt)}
+                    Student · {memberContact(m)} · {timeAgo(m.createdAt)}
                     {m.requestedBatch ? ` · wants ${m.requestedBatch.name}` : ""}
                   </small>
                   {m.joinNote && <small className="inline-note">“{m.joinNote}”</small>}
@@ -511,7 +509,7 @@ function AddStudentDrawer({ onClose, onDone }: { onClose: () => void; onDone: ()
   const { toast } = useApp()
   const batches = useActiveBatches()
   const { busy, error, run } = useAction()
-  const [f, setF] = useState({ name: "", email: "", phone: "", rollNo: "", parentName: "", parentEmail: "", parentPhone: "" })
+  const [f, setF] = useState({ name: "", email: "", phone: "", rollNo: "" })
   const [batchIds, setBatchIds] = useState<string[]>([])
   const set = (k: keyof typeof f, v: string) => setF((x) => ({ ...x, [k]: v }))
   return (
@@ -530,9 +528,6 @@ function AddStudentDrawer({ onClose, onDone }: { onClose: () => void; onDone: ()
             phone: f.phone.trim() || undefined,
             rollNo: f.rollNo.trim() || undefined,
             batchIds,
-            parentEmail: f.parentEmail.trim() || undefined,
-            parentPhone: f.parentPhone.trim() || undefined,
-            parentName: f.parentName.trim() || undefined,
           })
           toast(`${f.name} added`)
           onDone()
@@ -572,20 +567,6 @@ function AddStudentDrawer({ onClose, onDone }: { onClose: () => void; onDone: ()
           ))}
           {batches.data?.items.length === 0 && <span className="inline-note">Create a batch first to enrol students.</span>}
         </div>
-      </label>
-      <div className="two-col">
-        <label>
-          Parent name (optional)
-          <input value={f.parentName} onChange={(e) => set("parentName", e.target.value)} />
-        </label>
-        <label>
-          Parent email (optional, to give them access)
-          <input type="email" value={f.parentEmail} onChange={(e) => set("parentEmail", e.target.value)} />
-        </label>
-      </div>
-      <label>
-        Parent contact number (optional)
-        <input inputMode="numeric" value={f.parentPhone} onChange={(e) => set("parentPhone", e.target.value)} />
       </label>
     </Drawer>
   )
@@ -796,7 +777,6 @@ interface StudentDetail {
   attendanceLast30Days: Record<string, number>
   invoices: { id: string; amount: number; amountPaid: number; status: string; period: string; dueDate: string; payments: { id: string; amount: number; paidAt: string; method: string; receiptNo: string }[] }[]
   marks: { id: string; marks: string | number; remark: string | null; test: { title: string; maxMarks: number; date: string } }[]
-  guardians: { membershipId: string; status: string; id: string; name: string; phone: string | null; email: string | null }[]
 }
 
 export function StudentProfileAdmin() {
@@ -806,11 +786,9 @@ export function StudentProfileAdmin() {
   const { toast } = useApp()
   const { data, error, loading, reload } = useTenantData<StudentDetail>(`/admin/students/${id}`)
   const [editing, setEditing] = useState(false)
-  const [linking, setLinking] = useState(false)
   const [moving, setMoving] = useState(false)
   const { busy, error: actError, run } = useAction()
   const [form, setForm] = useState({ displayName: "", rollNo: "" })
-  const [parent, setParent] = useState({ name: "", email: "", phone: "" })
 
   useEffect(() => {
     if (data) setForm({ displayName: data.membership.displayName ?? data.user?.name ?? "", rollNo: data.membership.rollNo ?? "" })
@@ -923,12 +901,6 @@ export function StudentProfileAdmin() {
               <strong>{data.membership.rollNo ?? "—"}</strong>
             </span>
             <span>
-              <small>Parent</small>
-              <strong>
-                {data.guardians.length ? data.guardians.map((g) => [g.name || "Parent", g.phone, g.email].filter(Boolean).join(" · ")).join(", ") : "Not linked"}
-              </strong>
-            </span>
-            <span>
               <small>Batches</small>
               <strong>{activeBatches.map((b) => b.batch.name).join(", ") || "—"}</strong>
             </span>
@@ -945,9 +917,6 @@ export function StudentProfileAdmin() {
                 Change batch
               </Button>
             )}
-            <Button variant="secondary" icon="Link" onClick={() => setLinking(true)}>
-              Link a parent
-            </Button>
           </div>
         </section>
         <section className="panel">
@@ -1032,41 +1001,6 @@ export function StudentProfileAdmin() {
             void reload()
           }}
         />
-      )}
-      {linking && (
-        <Drawer
-          title="Link a parent"
-          subtitle="The parent signs in on your page with this email and sees this student’s attendance, fees and results."
-          onClose={() => setLinking(false)}
-          busy={busy}
-          error={actError}
-          submitLabel="Link parent"
-          onSubmit={() =>
-            run(async () => {
-              await call("POST", `/admin/students/${data.membership.id}/guardians`, {
-                email: parent.email.trim(),
-                phone: parent.phone.trim() || undefined,
-                name: parent.name.trim() || undefined,
-              })
-              toast("Parent linked")
-              setLinking(false)
-              await reload()
-            })
-          }
-        >
-          <label>
-            Parent name
-            <input value={parent.name} onChange={(e) => setParent({ ...parent, name: e.target.value })} />
-          </label>
-          <label>
-            Parent email (used to sign in)
-            <input required type="email" value={parent.email} onChange={(e) => setParent({ ...parent, email: e.target.value })} />
-          </label>
-          <label>
-            Parent contact number (optional)
-            <input inputMode="numeric" value={parent.phone} onChange={(e) => setParent({ ...parent, phone: e.target.value })} />
-          </label>
-        </Drawer>
       )}
     </>
   )
@@ -2301,7 +2235,7 @@ export function AdminNotices() {
 
   return (
     <>
-      <PageHeader eyebrow="Communication" title="Notices" description="Keep students and parents up to date." />
+      <PageHeader eyebrow="Communication" title="Notices" description="Keep students up to date." />
       <div className="admin-notice-grid">
         <div className="notice-list">
           <Loadable loading={loading} error={error} empty={!loading && (data?.items.length ?? 0) === 0} emptyIcon="Bell" emptyTitle="No notices yet" emptyText="Post your first announcement.">
@@ -2706,7 +2640,7 @@ export function AdminWebsite() {
                 fields={[
                   { key: "quote", label: "What they said", textarea: true },
                   { key: "name", label: "Name", placeholder: "Riya’s mother" },
-                  { key: "role", label: "Who they are (optional)", placeholder: "Parent of Class 10 student" },
+                  { key: "role", label: "Who they are (optional)", placeholder: "Class 10 student" },
                 ]}
                 onChange={(testimonials) => setSite({ results: { ...site.results, testimonials } })}
               />

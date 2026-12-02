@@ -89,7 +89,7 @@ describe('teacher / institute sign-up with an emailed code (no phone verificatio
   });
 });
 
-describe('students and parents: email instead of phone', () => {
+describe('students: email instead of phone', () => {
   let app: FastifyInstance;
   let T: Awaited<ReturnType<typeof createTenant>>;
   beforeAll(async () => {
@@ -129,17 +129,16 @@ describe('students and parents: email instead of phone', () => {
     expect((await prisma.user.findUniqueOrThrow({ where: { email } })).phone).toBeNull();
   });
 
-  it('teachers add students and parents by email (phone is only a contact number)', async () => {
+  it('teachers add students by email (phone is only a contact number)', async () => {
     const batch = await createBatch(T.tenant.id);
     const email = `added-${uniq()}@mail.test`;
     const r = await app.inject({
       method: 'POST', url: '/api/v1/admin/students', headers: auth(T.token, T.host),
-      payload: { name: 'Added Kid', email, phone: randomPhone(), batchIds: [batch.id], parentEmail: `mum-${uniq()}@mail.test`, parentName: 'Mum' },
+      payload: { name: 'Added Kid', email, phone: randomPhone(), batchIds: [batch.id] },
     });
     expect(r.statusCode, r.body).toBe(201);
     const user = await prisma.user.findUniqueOrThrow({ where: { email } });
     expect(user.phone).toBeNull();
-    expect(await prisma.guardianship.count({ where: { studentUserId: user.id } })).toBe(1);
     // Phone alone is no longer enough
     const old = await app.inject({ method: 'POST', url: '/api/v1/admin/students', headers: auth(T.token, T.host), payload: { name: 'X', phone: randomPhone() } });
     expect(old.json().details.fieldErrors.email).toBeTruthy();

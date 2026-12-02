@@ -265,10 +265,9 @@ export const authService = {
     const user = await userRepository.findById(userId);
     if (!user) throw Errors.unauthorized('User no longer exists');
 
-    const [membership, memberships, children] = await Promise.all([
+    const [membership, memberships] = await Promise.all([
       tenant && db ? membershipRepository.findForUser(db, tenant.id, userId) : null,
       ownMembershipsRepository.listTenantsForUser(userId),
-      userRepository.childrenOf(userId),
     ]);
 
     return {
@@ -291,7 +290,6 @@ export const authService = {
           url: tenantUrl(m.tenant),
         },
       })),
-      children: children.map((c) => c.student),
     };
   },
 };

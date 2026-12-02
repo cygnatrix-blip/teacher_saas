@@ -128,8 +128,8 @@ const staff = {
 
     const existing = await db.membership.findFirst({ where: { userId: user.id } });
     if (existing && existing.status !== 'left' && existing.status !== 'pending') {
-      const what = existing.role === 'student' || existing.role === 'parent' ? `already a ${existing.role} here` : 'already on your team';
-      throw new AppError(409, 'ALREADY_MEMBER', `This number is ${what}`, { membershipId: existing.id });
+      const what = existing.role === 'student' ? 'already a student here' : 'already on your team';
+      throw new AppError(409, 'ALREADY_MEMBER', `This email is ${what}`, { membershipId: existing.id });
     }
     const data = {
       role: b.role,

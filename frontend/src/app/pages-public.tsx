@@ -431,7 +431,7 @@ export function CoursePage() {
 
 type Membership = {
   id: string
-  role: "teacher" | "staff" | "student" | "parent"
+  role: "teacher" | "staff" | "student"
   status: "pending" | "active" | "blocked" | "left"
 } | null
 
@@ -481,8 +481,8 @@ type PlatformOutcome =
 /**
  * Sign in / sign up.
  *  - platform (/platform/login): super admin, institute owners, teachers and staff.
- *    Students and parents are sent to their institute's own page.
- *  - institute page (/:slug/login, /:slug/signup): students and parents (teachers may
+ *    Students are sent to their institute's own page.
+ *  - institute page (/:slug/login, /:slug/signup): students (teachers may
  *    also sign in here). Sign-up verifies the EMAIL with a 6-digit code.
  * Sign-in works with a password or an emailed code.
  */
@@ -507,7 +507,6 @@ export function AuthPage({
   const [resendIn, setResendIn] = useState(0)
   const [waiting, setWaiting] = useState<null | { kind: "pending" | "none" | "blocked"; name: string }>(null)
   const [platformOutcome, setPlatformOutcome] = useState<PlatformOutcome | null>(null)
-  const [role, setRole] = useState<"student" | "parent">("student")
   const [batchId, setBatchId] = useState(() => new URLSearchParams(window.location.search).get("batch") ?? "")
   const [note, setNote] = useState("")
   const { login, toast, tenant } = useApp()
@@ -566,7 +565,7 @@ export function AuthPage({
       return
     }
     if (team.length > 1) return setPlatformOutcome({ kind: "choose", items: team })
-    const learner = me.tenants.filter((t) => t.role === "student" || t.role === "parent")
+    const learner = me.tenants.filter((t) => t.role === "student")
     // Not a teacher anywhere: don't keep a session on the console.
     const apps = await api<{ items: { status: string }[] }>("GET", "/teacher-signup/applications").catch(() => ({ items: [] }))
     if (apps.items.some((a) => a.status === "pending" || a.status === "rejected")) {
@@ -580,7 +579,7 @@ export function AuthPage({
   const submit = (event: FormEvent) => {
     event.preventDefault()
     void run(async () => {
-      // ── Sign-up (students / parents on an institute page) ──
+      // ── Sign-up (students on an institute page) ──
       if (signup) {
         if (step === 1) {
           if (!emailOk(codeEmail)) throw new Error("Enter a valid email address.")
@@ -600,9 +599,9 @@ export function AuthPage({
           toast("You already had a Classora account. Use your existing password next time.")
         }
         await tenantApi(slug!, "POST", "/membership/join", {
-          role,
+          role: "student",
           displayName: name.trim(),
-          batchId: role === "student" && batchId ? batchId : undefined,
+          batchId: batchId || undefined,
           note: note.trim() || undefined,
           contactPhone: phone.trim() ? toE164(phone) : undefined,
         })
@@ -663,7 +662,7 @@ export function AuthPage({
         )}
         {platformOutcome.kind === "student" && (
           <>
-            <Badge tone="warning">Students and parents</Badge>
+            <Badge tone="warning">Students</Badge>
             <h1>Sign in on your institute’s page</h1>
             <p>This page is for institute owners, teachers and staff. Use your institute’s own link:</p>
             <div className="approval-list">
@@ -803,7 +802,7 @@ export function AuthPage({
                 ? "A few details to begin"
                 : platform
                   ? "Owners, teachers and staff"
-                  : "Students and parents"}
+                  : "Students"}
           </h2>
           <p>
             {step === 2
@@ -825,16 +824,6 @@ export function AuthPage({
             </div>
           )}
           <form onSubmit={submit}>
-            {signup && step === 1 && (
-              <div className="role-tabs two-tabs">
-                <button type="button" className={role === "student" ? "active" : ""} onClick={() => setRole("student")}>
-                  Student
-                </button>
-                <button type="button" className={role === "parent" ? "active" : ""} onClick={() => setRole("parent")}>
-                  Parent
-                </button>
-              </div>
-            )}
             {step === 1 && !signup && (
               <>
                 <label>
@@ -854,7 +843,7 @@ export function AuthPage({
             {step === 1 && signup && (
               <>
                 <label>
-                  {role === "parent" ? "Your full name (parent)" : "Full name"}
+                  Full name
                   <input required placeholder="Enter your full name" value={name} onChange={(e) => setName(e.target.value)} />
                 </label>
                 <label>
@@ -874,7 +863,7 @@ export function AuthPage({
                     />
                   </div>
                 </label>
-                {role === "student" && (tenant.courses?.length ?? 0) > 0 && (
+                {(tenant.courses?.length ?? 0) > 0 && (
                   <label>
                     Preferred batch
                     <select value={batchId} onChange={(e) => setBatchId(e.target.value)}>
@@ -893,7 +882,7 @@ export function AuthPage({
                   <textarea
                     rows={3}
                     maxLength={500}
-                    placeholder={role === "parent" ? "e.g. My son Rohan is in Class 9" : "e.g. Class 10 CBSE, need help with algebra"}
+                    placeholder="e.g. Class 10 CBSE, need help with algebra"
                     value={note}
                     onChange={(e) => setNote(e.target.value)}
                   />
@@ -955,7 +944,7 @@ export function AuthPage({
               {signup ? (
                 <>Already registered? <Link to="/login">Sign in</Link></>
               ) : (
-                <>New student or parent? <Link to="/signup">Create an account</Link></>
+                <>New student? <Link to="/signup">Create an account</Link></>
               )}
             </small>
           )}
@@ -1081,7 +1070,7 @@ export function FindMyClassPage() {
         <section className="auth-intro">
           <Badge tone="brand">Classora</Badge>
           <h1>Find your class.</h1>
-          <p>Teachers, students and parents: sign in and we’ll take you to your teacher’s page.</p>
+          <p>Teachers and students: sign in and we’ll take you to your teacher’s page.</p>
         </section>
         <section className="auth-card">
           {choices ? (

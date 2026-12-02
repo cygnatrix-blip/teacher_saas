@@ -5,8 +5,7 @@ import { meController as c } from './me.controller';
 import { examStudentRoutes } from '../exams/exam.student.routes';
 
 export async function meRoutes(app: FastifyInstance) {
-  const member = { preHandler: [requireRole('student', 'parent')] };
-  const parentOnly = { preHandler: [requireRole('parent')] };
+  const member = { preHandler: [requireRole('student')] };
   const loggedIn = { preHandler: [authenticate] };
 
   app.get('/dashboard', member, c.dashboard);
@@ -19,7 +18,6 @@ export async function meRoutes(app: FastifyInstance) {
   app.post('/fees/:invoiceId/upi-claim', member, c.upiClaim);
 
   app.patch('/profile', loggedIn, c.profile);
-  app.get('/children', parentOnly, c.children);
   app.get('/teachers', loggedIn, c.teachers);
 
   await app.register(examStudentRoutes);

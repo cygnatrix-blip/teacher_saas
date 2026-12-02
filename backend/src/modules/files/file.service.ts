@@ -4,7 +4,7 @@
  * Who may open a file (checked on every link request):
  *   branding  → anyone (logos and website images are public by nature)
  *   material  → the institute's active team; active students who can see a material
- *               using it (their batch, or "all students"); parents of such students
+ *               using it (their batch, or "all students")
  *   document  → the institute's active team only
  *
  * Opening works in two steps so a plain <a href> / <video> tag can be used without
@@ -77,16 +77,9 @@ async function memberIn(db: TenantDb, tenantId: string, userId: string) {
   return db.membership.findUnique({ where: { tenantId_userId: { tenantId, userId } } });
 }
 
-/** Student membership ids this user may view in the tenant (self, or linked children). */
-async function viewableStudents(db: TenantDb, m: Membership): Promise<string[]> {
-  if (m.role === 'student') return [m.id];
-  if (m.role !== 'parent') return [];
-  const links = await prisma.guardianship.findMany({ where: { parentUserId: m.userId }, select: { studentUserId: true } });
-  const kids = await db.membership.findMany({
-    where: { userId: { in: links.map((l) => l.studentUserId) }, role: 'student', status: 'active' },
-    select: { id: true },
-  });
-  return kids.map((k) => k.id);
+/** Student membership ids this user may view in the tenant (only their own). */
+async function viewableStudents(_db: TenantDb, m: Membership): Promise<string[]> {
+  return m.role === 'student' ? [m.id] : [];
 }
 
 export async function canOpen(db: TenantDb, tenantId: string, userId: string | null, file: StoredFile): Promise<boolean> {

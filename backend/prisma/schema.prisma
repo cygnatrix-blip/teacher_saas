@@ -51,7 +51,6 @@ enum DomainStatus {
 enum MembershipRole {
   teacher
   student
-  parent
   staff
 }
 
@@ -126,8 +125,6 @@ model User {
   ownedTenants     Tenant[]          @relation("TenantOwner")
   memberships      Membership[]
   refreshTokens    RefreshToken[]
-  guardianOf       Guardianship[]    @relation("GuardianParent")
-  guardians        Guardianship[]    @relation("GuardianStudent")
   noticesCreated   Notice[]
   notificationLogs NotificationLog[]
 
@@ -243,21 +240,6 @@ model TenantSlugHistory {
 
   @@index([tenantId])
   @@map("tenant_slug_history")
-}
-
-model Guardianship {
-  id            String   @id @default(uuid()) @db.Char(36)
-  parentUserId  String   @map("parent_user_id") @db.Char(36)
-  studentUserId String   @map("student_user_id") @db.Char(36)
-  createdAt     DateTime @default(now()) @map("created_at")
-  updatedAt     DateTime @updatedAt @map("updated_at")
-
-  parent  User @relation("GuardianParent", fields: [parentUserId], references: [id])
-  student User @relation("GuardianStudent", fields: [studentUserId], references: [id])
-
-  @@unique([parentUserId, studentUserId])
-  @@index([studentUserId])
-  @@map("guardianships")
 }
 
 model OtpRequest {

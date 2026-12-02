@@ -6,7 +6,7 @@ import { useTenantSlug } from "./tenant-router"
 
 export interface Member {
   id: string
-  role: "student" | "parent" | "teacher" | "staff"
+  role: "student" | "teacher" | "staff"
   status: "pending" | "active" | "blocked" | "left"
   rollNo: string | null
   displayName: string | null
@@ -44,7 +44,7 @@ export const memberInitials = (m: Member) =>
 export const memberColor = (m: Member) => palette[m.id.charCodeAt(0) % palette.length]
 
 export function useMembers(
-  query: { status?: string; role?: "student" | "parent"; search?: string; batchId?: string; page?: number; limit?: number },
+  query: { status?: string; role?: "student"; search?: string; batchId?: string; page?: number; limit?: number },
   enabled = true,
 ) {
   const slug = useTenantSlug()!

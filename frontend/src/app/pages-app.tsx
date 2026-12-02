@@ -1,8 +1,7 @@
 /**
- * Student & parent portal (/:slug/app/*): real data from /api/v1/t/<slug>/me/*.
- * Parents view one linked child at a time (?studentId=<child user id>).
+ * Student portal (/:slug/app/*): real data from /api/v1/t/<slug>/me/*.
  */
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { Link } from "./tenant-router"
 import {
   Area,
@@ -99,87 +98,9 @@ interface TestRow {
   classAverage: string | number | null
 }
 
-// ── Parent: which child (shared across pages, remembered per site) ────────
-const childListeners = new Set<() => void>()
-const childKey = (slug: string) => `classora-child-${slug}`
-function readChild(slug: string) {
-  try {
-    return localStorage.getItem(childKey(slug))
-  } catch {
-    return null
-  }
-}
-function setChild(slug: string, id: string) {
-  try {
-    localStorage.setItem(childKey(slug), id)
-  } catch {
-    /* ignore */
-  }
-  childListeners.forEach((l) => l())
-}
-function useChild(): string | null {
-  const slug = useTenantSlug()!
-  return useSyncExternalStore(
-    (l) => {
-      childListeners.add(l)
-      return () => childListeners.delete(l)
-    },
-    () => readChild(slug),
-  )
-}
-
-/** Path for a /me endpoint, with the selected child appended for parents. */
-export function useMePath(path: string) {
-  const { session } = useApp()
-  const child = useChild()
-  if (session?.role !== "parent" || !child) return path
-  return `${path}${path.includes("?") ? "&" : "?"}studentId=${child}`
-}
-
-interface ChildRow {
-  id: string
-  name: string
-  membership: { id: string; status: string } | null
-}
-
-/** Parents: pick the child to view. Renders nothing for students. */
-export function ChildSwitch() {
-  const { session } = useApp()
-  const slug = useTenantSlug()!
-  const child = useChild()
-  const isParent = session?.role === "parent"
-  const { data } = useTenantData<{ items: ChildRow[] }>(isParent ? "/me/children" : null)
-  const here = (data?.items ?? []).filter((c) => c.membership?.status === "active")
-  useEffect(() => {
-    if (isParent && here.length && !here.some((c) => c.id === child)) setChild(slug, here[0].id)
-  }, [isParent, here, child, slug])
-  if (!isParent || here.length < 2) return null
-  return (
-    <div className="child-switch">
-      <Icon name="Users" size={16} />
-      <span className="inline-note">Viewing</span>
-      <select className="control" value={child ?? ""} onChange={(e) => setChild(slug, e.target.value)}>
-        {here.map((c) => (
-          <option key={c.id} value={c.id}>
-            {c.name}
-          </option>
-        ))}
-      </select>
-    </div>
-  )
-}
-
-/** Friendly screen when a parent has no linked child here yet. */
-export function NoChild({ error }: { error: string | null }) {
-  const { tenant } = useApp()
-  if (!error?.includes("linked student")) return <EmptyState icon="TriangleAlert" title="Couldn’t load this" text={error ?? ""} />
-  return (
-    <EmptyState
-      icon="Link"
-      title="No child linked yet"
-      text={`Ask ${tenant.name} to link your account to your child (Students → profile → Link a parent).`}
-    />
-  )
+/** A /me call failed: say what went wrong. */
+export function LoadError({ error }: { error: string | null }) {
+  return <EmptyState icon="TriangleAlert" title="Couldn’t load this" text={error ?? ""} />
 }
 
 /** Next class from weekly schedules (IST). */
@@ -238,17 +159,16 @@ function ScoreChart({ data, id, height }: { data: { month: string; score: number
 // ═════════════════════════════════════════════════════════════════════════
 export function StudentDashboard() {
   const { tenant, session } = useApp()
-  const dash = useTenantData<DashboardData>(useMePath("/me/dashboard"))
-  const materials = useTenantData<{ items: MaterialRow[] }>(useMePath("/me/materials"))
-  const tests = useTenantData<{ items: TestRow[] }>(useMePath("/me/tests"))
+  const dash = useTenantData<DashboardData>("/me/dashboard")
+  const materials = useTenantData<{ items: MaterialRow[] }>("/me/materials")
+  const tests = useTenantData<{ items: TestRow[] }>("/me/tests")
   const d = dash.data
   const first = (session?.name ?? "").split(" ")[0]
 
   if (dash.error) {
     return (
       <>
-        <ChildSwitch />
-        <NoChild error={dash.error} />
+        <LoadError error={dash.error} />
       </>
     )
   }
@@ -262,11 +182,10 @@ export function StudentDashboard() {
 
   return (
     <>
-      <ChildSwitch />
       <PageHeader
         eyebrow={longToday()}
         title={`${greeting()}${first ? `, ${first}` : ""}.`}
-        description={session?.role === "parent" && d ? `Here’s how ${d.student.displayName ?? "your child"} is doing.` : "Here’s what’s happening with your learning today."}
+        description="Here’s what’s happening with your learning today."
       />
       <div className="student-summary">
         <div className="next-class-card">
@@ -460,7 +379,7 @@ interface AttendanceData {
 export function AttendancePage() {
   const [month, setMonth] = useState(thisMonth())
   const [batchId, setBatchId] = useState("")
-  const { data, error, loading } = useTenantData<AttendanceData>(useMePath(`/me/attendance?month=${month}`))
+  const { data, error, loading } = useTenantData<AttendanceData>(`/me/attendance?month=${month}`)
   const records = (data?.records ?? []).filter((r) => !batchId || r.batch.id === batchId)
   const batches = useMemo(() => [...new Map((data?.records ?? []).map((r) => [r.batch.id, r.batch])).values()], [data])
 
@@ -480,10 +399,9 @@ export function AttendancePage() {
   const counted = records.filter((r) => r.status !== "leave").length
   const rate = counted ? Math.round((present / counted) * 100) : null
 
-  if (error) return <NoChild error={error} />
+  if (error) return <LoadError error={error} />
   return (
     <>
-      <ChildSwitch />
       <PageHeader
         eyebrow={monthLabel(month)}
         title="Attendance"
@@ -655,7 +573,7 @@ const pendingClaims = (i: FeeInvoice) => (i.upiClaims ?? []).filter((c) => c.sta
 export function FeesPage() {
   const { toast, tenant, session } = useApp()
   const call = useTenantCall()
-  const path = useMePath("/me/fees")
+  const path = "/me/fees"
   const { data, error, loading, reload } = useTenantData<FeesData>(path)
   const { busy, error: payError, run } = useAction()
   const [upiFor, setUpiFor] = useState<FeeInvoice | null>(null)
@@ -729,10 +647,9 @@ export function FeesPage() {
     )
   }
 
-  if (error) return <NoChild error={error} />
+  if (error) return <LoadError error={error} />
   return (
     <>
-      <ChildSwitch />
       <PageHeader eyebrow="Payments" title="Fees" description="Your dues, how to pay, and every receipt." />
       {current ? (
         <div className="fees-hero">
@@ -963,7 +880,7 @@ function UpiPayDrawer({
 
 // ═════════════════════════════════════════════════════════════════════════
 export function TestsPage() {
-  const { data, error, loading } = useTenantData<{ items: TestRow[] }>(useMePath("/me/tests"))
+  const { data, error, loading } = useTenantData<{ items: TestRow[] }>("/me/tests")
   const [batch, setBatch] = useState("")
   const all = data?.items ?? []
   const items = all.filter((t) => !batch || t.batch.name === batch)
@@ -974,10 +891,9 @@ export function TestsPage() {
   const best = done.reduce<TestRow | null>((b, t) => (!b || pct(t.myMarks!, t.maxMarks) > pct(b.myMarks!, b.maxMarks) ? t : b), null)
   const batchNames = [...new Set(all.map((t) => t.batch.name))]
 
-  if (error) return <NoChild error={error} />
+  if (error) return <LoadError error={error} />
   return (
     <>
-      <ChildSwitch />
       <PageHeader
         eyebrow="Performance"
         title="Tests & progress"
@@ -1048,17 +964,16 @@ export function TestsPage() {
 
 // ═════════════════════════════════════════════════════════════════════════
 export function MaterialsPage() {
-  const { data, error, loading } = useTenantData<{ items: MaterialRow[] }>(useMePath("/me/materials"))
+  const { data, error, loading } = useTenantData<{ items: MaterialRow[] }>("/me/materials")
   const [type, setType] = useState("")
   const [search, setSearch] = useState("")
   const all = data?.items ?? []
   const types = [...new Set(all.map((m) => m.type))]
   const shown = all.filter((m) => (!type || m.type === type) && m.title.toLowerCase().includes(search.toLowerCase()))
 
-  if (error) return <NoChild error={error} />
+  if (error) return <LoadError error={error} />
   return (
     <>
-      <ChildSwitch />
       <PageHeader
         eyebrow="Study library"
         title="Materials"
@@ -1107,12 +1022,11 @@ export function MaterialsPage() {
 // ═════════════════════════════════════════════════════════════════════════
 export function NoticesPage() {
   const { tenant } = useApp()
-  const { data, error, loading } = useTenantData<{ items: NoticeRow[] }>(useMePath("/me/notices"))
+  const { data, error, loading } = useTenantData<{ items: NoticeRow[] }>("/me/notices")
   const weekAgo = Date.now() - 3 * 86400000
-  if (error) return <NoChild error={error} />
+  if (error) return <LoadError error={error} />
   return (
     <>
-      <ChildSwitch />
       <PageHeader eyebrow="Updates" title="Notices" description={`Announcements and updates from ${tenant.name}.`} />
       <Loadable loading={loading} error={null} empty={!loading && data?.items.length === 0} emptyIcon="Bell" emptyTitle="No notices yet" emptyText="Announcements from your teacher will appear here.">
         <div className="notice-list">
@@ -1151,14 +1065,12 @@ interface MeData {
 
 export function ProfilePage() {
   const { toast, session, tenant, login } = useApp()
-  const isParent = session?.role === "parent"
   const me = useTenantData<MeData>("/auth/me")
-  const children = useTenantData<{ items: ChildRow[] }>(isParent ? "/me/children" : null)
-  const [f, setF] = useState({ name: "", email: "", password: "", current: "" })
+  const [f, setF] = useState({ name: "", password: "", current: "" })
   const { busy, error, run } = useAction()
 
   useEffect(() => {
-    if (me.data) setF((x) => ({ ...x, name: me.data!.user.name, email: me.data!.user.email ?? "" }))
+    if (me.data) setF((x) => ({ ...x, name: me.data!.user.name }))
   }, [me.data])
 
   if (me.loading && !me.data) return <p className="loading-line">Loading…</p>
@@ -1172,20 +1084,20 @@ export function ProfilePage() {
       <div className="profile-layout">
         <section className="panel profile-card">
           <div className="profile-cover" />
-          <Avatar initials={initialsOf(u.name || u.phone)} size="lg" />
+          <Avatar initials={initialsOf(u.name || u.email || "")} size="lg" />
           <h2>{m?.displayName || u.name}</h2>
           <p>
-            {isParent ? "Parent account" : "Student"} · {tenant.title}
+            Student · {tenant.title}
           </p>
-          <Badge tone="success">Phone verified</Badge>
+          <Badge tone="success">Email verified</Badge>
           <div>
             <span>
               <small>Joined</small>
               <strong>{m?.joinedAt ? fmtDate(m.joinedAt, { month: "long", year: "numeric" }) : "—"}</strong>
             </span>
             <span>
-              <small>{isParent ? "Children" : "Roll no."}</small>
-              <strong>{isParent ? `${children.data?.items.length ?? 0} linked` : (m?.rollNo ?? "—")}</strong>
+              <small>Roll no.</small>
+              <strong>{m?.rollNo ?? "—"}</strong>
             </span>
           </div>
         </section>
@@ -1199,7 +1111,7 @@ export function ProfilePage() {
               disabled={busy}
               onClick={() =>
                 run(async () => {
-                  await api("PATCH", "/me/profile", { name: f.name.trim(), email: f.email.trim() || null })
+                  await api("PATCH", "/me/profile", { name: f.name.trim() })
                   if (f.password) {
                     await api("POST", "/auth/password", { newPassword: f.password, currentPassword: f.current || undefined })
                     setF((x) => ({ ...x, password: "", current: "" }))
@@ -1220,12 +1132,8 @@ export function ProfilePage() {
               <input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
             </label>
             <label>
-              Phone number (sign-in)
-              <input value={u.phone} disabled />
-            </label>
-            <label>
-              Email address
-              <input type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} />
+              Email (used to sign in)
+              <input type="email" value={u.email ?? ""} disabled />
             </label>
             <label>
               Current password
@@ -1236,25 +1144,6 @@ export function ProfilePage() {
               <input type="password" autoComplete="new-password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} />
             </label>
           </div>
-          {isParent && (
-            <div className="linked-family">
-              <div>
-                <h3>Linked children</h3>
-                <p>Your teacher links your account to your child.</p>
-              </div>
-              {(children.data?.items ?? []).map((c) => (
-                <div key={c.id}>
-                  <Avatar initials={initialsOf(c.name)} size="sm" color="#ffe8d9" />
-                  <span>
-                    <strong>{c.name}</strong>
-                    <small>{c.membership ? tenant.title : "Not a student here"}</small>
-                  </span>
-                  <Badge tone={c.membership?.status === "active" ? "success" : "neutral"}>{c.membership?.status === "active" ? "Linked" : "—"}</Badge>
-                </div>
-              ))}
-              {children.data?.items.length === 0 && <p className="inline-note">No children linked yet. Ask {tenant.name} to link you.</p>}
-            </div>
-          )}
         </section>
       </div>
     </>

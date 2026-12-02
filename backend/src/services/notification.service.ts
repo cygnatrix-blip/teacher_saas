@@ -10,7 +10,7 @@ export type ReminderKind = 'fee_reminder_before' | 'fee_reminder_due' | 'fee_rem
 const MANUAL_COOLDOWN_MS = 12 * 3600_000;
 
 /**
- * Send fee reminders over WhatsApp to the student and their guardians.
+ * Send fee reminders over WhatsApp to the student.
  * Scheduled kinds are sent at most once per invoice+recipient; manual ones at most every 12h.
  * Every attempt is written to notification_logs.
  */
@@ -39,17 +39,11 @@ export async function sendFeeReminders(
     take: 2000,
   });
 
-  const guardians = await prisma.guardianship.findMany({
-    where: { studentUserId: { in: invoices.map((i) => i.membership.userId) } },
-    include: { parent: { select: { id: true, phone: true } } },
-  });
-
   let sent = 0, skipped = 0, failed = 0;
   for (const inv of invoices) {
     const student = inv.membership.user;
     const recipients = [
       { id: student.id, phone: student.phone ?? inv.membership.contactPhone },
-      ...guardians.filter((g) => g.studentUserId === student.id).map((g) => g.parent),
     ].filter((r): r is { id: string; phone: string } => Boolean(r.phone)); // WhatsApp needs a number
     for (const r of recipients) {
       const prior = await db.notificationLog.findFirst({

@@ -6,8 +6,8 @@
  *  - every tenant-owned row (exams, questions, attempts, answers, batches, students'
  *    memberships, attendance, fees, payments, materials, notices, team, domains,
  *    email settings, outbox, notifications, idempotency keys, the tenant's audit trail)
- *  - people who belonged ONLY to this institute: their accounts, sessions, codes and
- *    parent/child links. People who also belong to another institute keep their
+ *  - people who belonged ONLY to this institute: their accounts, codes
+ *    and sessions. People who also belong to another institute keep their
  *    account. Platform admins are never deleted.
  *  - uploaded files under tenants/<id>/ on this server (after the database commit).
  *    Copies in the institute's own Google Drive are NOT touched: that Drive belongs
@@ -97,7 +97,6 @@ export async function deleteTenantPermanently(tenantId: string, actor: { userId:
       if (removeUserIds.length) {
         const emails = removeUsers.map((u) => u.email).filter((e): e is string => Boolean(e));
         const phones = removeUsers.map((u) => u.phone).filter((p): p is string => Boolean(p));
-        await tx.guardianship.deleteMany({ where: { OR: [{ parentUserId: { in: removeUserIds } }, { studentUserId: { in: removeUserIds } }] } });
         await tx.refreshToken.deleteMany({ where: { userId: { in: removeUserIds } } });
         await tx.otpRequest.deleteMany({ where: { OR: [{ email: { in: emails } }, { phone: { in: phones } }] } });
         await tx.emailOutbox.deleteMany({ where: { toEmail: { in: emails }, tenantId: null } });

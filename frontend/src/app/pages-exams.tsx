@@ -10,7 +10,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useParams } from "react-router"
 import { ApiError, api, downloadFile, errorMessage } from "./api"
 import { Drawer, Loadable, fmtDate, useAction, useTenantCall, useTenantData, type Paged } from "./portal"
-import { ChildSwitch, NoChild, useMePath } from "./pages-app"
+import { LoadError } from "./pages-app"
 import { Link, useNavigate, useTenantSlug } from "./tenant-router"
 import { Badge, Button, EmptyState, Icon, PageHeader, StatCard, useAdminAccess, useApp } from "./ui"
 
@@ -1278,14 +1278,14 @@ function AttemptDrawer({ examId, attemptId, onClose, onDone }: { examId: string;
 // ═════════════════════════════════════════════════════════════════════════
 export function ExamsPage() {
   const { session } = useApp()
-  const { data, error, loading } = useTenantData<{ items: StudentExam[] }>(useMePath("/me/exams"))
+  const { data, error, loading } = useTenantData<{ items: StudentExam[] }>("/me/exams")
   const items = data?.items ?? []
   const live = items.filter((e) => e.phase === "live")
   const upcoming = items.filter((e) => e.phase === "scheduled").sort((a, b) => a.startsAt.localeCompare(b.startsAt))
   const past = items.filter((e) => e.phase === "ended")
   const isStudent = session?.role === "student"
 
-  if (error) return <NoChild error={error} />
+  if (error) return <LoadError error={error} />
   const card = (e: StudentExam) => (
     <article key={e.id} className={`exam-card exam-${e.phase}`}>
       <div>
@@ -1327,7 +1327,6 @@ export function ExamsPage() {
 
   return (
     <>
-      <ChildSwitch />
       <PageHeader eyebrow="Assessment" title="Online exams" description="Timed exams from your teacher. Your answers save as you go." />
       <Loadable loading={loading} error={null} empty={!loading && items.length === 0} emptyIcon="FileQuestion" emptyTitle="No exams yet" emptyText="When your teacher publishes an exam for your batch, it appears here.">
         {live.length > 0 && (
@@ -1908,7 +1907,7 @@ interface ResultData {
 
 export function ExamResultPage() {
   const { id } = useParams()
-  const { data, error, loading } = useTenantData<ResultData>(useMePath(`/me/exams/${id}/result`))
+  const { data, error, loading } = useTenantData<ResultData>(`/me/exams/${id}/result`)
   if (loading && !data) return <p className="loading-line">Loading…</p>
   if (error || !data) {
     return (
@@ -1930,7 +1929,6 @@ export function ExamResultPage() {
 
   return (
     <>
-      <ChildSwitch />
       <Link to="/app/exams" className="back-link">
         <Icon name="ArrowLeft" size={15} /> All exams
       </Link>

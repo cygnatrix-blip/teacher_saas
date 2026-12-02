@@ -12,10 +12,4 @@ export const userRepository = {
   create: (data: Prisma.UserCreateInput) => prisma.user.create({ data }),
   update: (id: string, data: Prisma.UserUpdateInput) => prisma.user.update({ where: { id }, data }),
 
-  /** Students linked to a parent account (the parent's own data only). */
-  childrenOf: (parentUserId: string) =>
-    prisma.guardianship.findMany({
-      where: { parentUserId },
-      select: { student: { select: { id: true, name: true, avatarUrl: true } } },
-    }),
 };

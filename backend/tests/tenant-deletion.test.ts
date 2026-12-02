@@ -23,10 +23,7 @@ describe('super admin permanently deletes an institute', () => {
     const id = T.tenant.id;
     const batch = await createBatch(id);
     const onlyHere = await createUser('Only here');
-    const parent = await createUser('Parent');
     const m = await addMember(id, onlyHere.id);
-    await addMember(id, parent.id, 'parent');
-    await prisma.guardianship.create({ data: { parentUserId: parent.id, studentUserId: onlyHere.id } });
     await enroll(id, batch.id, m.id);
     await prisma.refreshToken.create({ data: { userId: onlyHere.id, tokenHash: `h${Date.now()}${Math.random()}`.slice(0, 64).padEnd(64, '0'), expiresAt: new Date(Date.now() + 86400_000) } });
     await prisma.attendance.create({ data: { tenantId: id, batchId: batch.id, membershipId: m.id, date: new Date('2026-11-01'), status: 'present' } });
@@ -43,7 +40,7 @@ describe('super admin permanently deletes an institute', () => {
     await prisma.tenantEmailSettings.create({ data: { tenantId: id, host: 'smtp.zoho.in', port: 465, secure: true, username: 'a@b.in', passwordEnc: encryptSecret('x'), fromName: 'X', fromEmail: 'a@b.in' } });
     await prisma.emailOutbox.create({ data: { tenantId: id, transport: 'tenant', toEmail: 'z@z.in', subject: 's', html: 'h', text: 't', template: 't' } });
     await prisma.auditLog.create({ data: { tenantId: id, action: 'x.y', entity: 'x', entityId: id } });
-    return { T, onlyHere, parent, batch };
+    return { T, onlyHere, batch };
   }
 
   it('only the super admin, and only after typing the exact link name', async () => {
@@ -54,7 +51,7 @@ describe('super admin permanently deletes an institute', () => {
   });
 
   it('removes every row, every person who belonged only there, and stops the site', async () => {
-    const { T, onlyHere, parent } = await fullTenant();
+    const { T, onlyHere } = await fullTenant();
     const other = await createTenant('pro'); // a different institute
     const shared = await createUser('Shared'); // in both institutes
     await addMember(T.tenant.id, shared.id);
@@ -67,7 +64,7 @@ describe('super admin permanently deletes an institute', () => {
     const r = await del(T.tenant.id, T.slug.toUpperCase()); // case-insensitive confirmation
     expect(r.statusCode, r.body).toBe(200);
     expect(r.json()).toMatchObject({ tenant: { slug: T.slug }, usersKept: 1 });
-    expect(r.json().deleted).toMatchObject({ exams: 1, examAnswers: 1, payments: 1, memberships: 4, questionBankItems: 1, emailSettings: 1 });
+    expect(r.json().deleted).toMatchObject({ exams: 1, examAnswers: 1, payments: 1, memberships: 3, questionBankItems: 1, emailSettings: 1 });
 
     // Nothing left with this tenant id, in any table.
     const where = { tenantId: T.tenant.id };
@@ -79,10 +76,9 @@ describe('super admin permanently deletes an institute', () => {
     ]);
     expect(left.every((n) => n === 0)).toBe(true);
 
-    // People only in this institute are gone (with their sessions and parent links); the owner too.
-    expect(await prisma.user.count({ where: { id: { in: [onlyHere.id, parent.id, T.owner.id] } } })).toBe(0);
+    // People only in this institute are gone (with their sessions); the owner too.
+    expect(await prisma.user.count({ where: { id: { in: [onlyHere.id, T.owner.id] } } })).toBe(0);
     expect(await prisma.refreshToken.count({ where: { userId: onlyHere.id } })).toBe(0);
-    expect(await prisma.guardianship.count({ where: { studentUserId: onlyHere.id } })).toBe(0);
     // The shared student keeps their account and their other institute.
     expect(await prisma.user.count({ where: { id: shared.id } })).toBe(1);
     expect(await prisma.membership.findUnique({ where: { id: sharedOther.id } })).not.toBeNull();

@@ -60,7 +60,7 @@ export const membershipService = {
       if ((await getTenantSettings(tenant.id)).autoApproveJoins) {
         const { maxStudents } = await planLimits(tenant.plan);
         const active = await db.membership.count({ where: { role: 'student', status: 'active' } });
-        if (input.role === 'parent' || maxStudents == null || active < maxStudents) {
+        if (maxStudents == null || active < maxStudents) {
           m = await membershipRepository.update(db, m.id, { status: 'active', joinedAt: new Date() });
           // Auto-approved: put them in the batch they asked for (if it still has seats).
           if (pref.requestedBatchId) await setEnrollment(db, m.id, [pref.requestedBatchId]).catch(() => undefined);

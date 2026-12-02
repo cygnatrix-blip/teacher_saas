@@ -5,10 +5,10 @@ import type { FastifyInstance } from 'fastify';
 import { APP_HOST, createTenant, createUser, makeApp, prisma, tokenFor } from './helpers';
 
 /**
- * The calls the teacher portal (/:slug/admin) and student/parent portal (/:slug/app)
+ * The calls the teacher portal (/:slug/admin) and student portal (/:slug/app)
  * make, end to end, against real data.
  */
-describe('teacher + student + parent portals', () => {
+describe('teacher + student portals', () => {
   let app: FastifyInstance;
   let T: Awaited<ReturnType<typeof createTenant>>;
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
@@ -32,7 +32,7 @@ describe('teacher + student + parent portals', () => {
       }),
   });
 
-  it('a teacher runs the institute and the student and parent see it', async () => {
+  it('a teacher runs the institute and the student sees it', async () => {
     const teacher = as(T.token);
 
     // Batch with a schedule
@@ -49,20 +49,17 @@ describe('teacher + student + parent portals', () => {
     ).json().batch;
     expect(batch.id).toBeTruthy();
 
-    // Add a student (with a parent) straight into the batch
+    // Add a student straight into the batch
     const sPhone = `+9170${String(Date.now()).slice(-8)}`;
-    const pPhone = `+9171${String(Date.now()).slice(-8)}`;
     const sEmail = `arjun-${Date.now()}@mail.test`;
-    const pEmail = `mitali-${Date.now()}@mail.test`;
     const added = await teacher.send('POST', '/admin/students', { name: 'Arjun Das', email: sEmail, phone: sPhone, rollNo: '7', batchIds: [batch.id] });
     expect(added.statusCode).toBe(201);
     const mid = added.json().membership.id;
 
-    // Parent linked from the student profile
-    const linked = await teacher.send('POST', `/admin/students/${mid}/guardians`, { email: pEmail, phone: pPhone, name: 'Mitali Das' });
-    expect(linked.statusCode).toBe(201);
+    // Parents are not part of Classora: the old link endpoint is gone.
+    expect((await teacher.send('POST', `/admin/students/${mid}/guardians`, { email: `p-${Date.now()}@mail.test` })).statusCode).toBe(404);
     const profile = (await teacher.get(`/admin/students/${mid}`)).json();
-    expect(profile.guardians[0]).toMatchObject({ email: pEmail, phone: pPhone, status: 'active' });
+    expect(profile.guardians).toBeUndefined();
     expect(profile.membership.contactPhone).toBe(sPhone);
 
     // Attendance, invoices, payment, test, marks, material, notice
@@ -105,16 +102,8 @@ describe('teacher + student + parent portals', () => {
     const order = await student.send('POST', `/me/fees/${inv.id}/pay`, undefined, `p-${randomBytes(6).toString('hex')}`);
     expect(order.json()).toMatchObject({ amount: 100000, invoiceId: inv.id });
 
-    // ── Parent portal: sees the linked child ──
-    const parentUser = await prisma.user.findUniqueOrThrow({ where: { email: pEmail } });
-    const parent = as(tokenFor(parentUser.id));
-    const kids = (await parent.get('/me/children')).json().items;
-    expect(kids[0]).toMatchObject({ id: studentUser.id, membership: { status: 'active' } });
-    const pd = (await parent.get(`/me/dashboard?studentId=${studentUser.id}`)).json();
-    expect(pd.student.displayName).toBe('Arjun Das');
-    // …but not someone else's child
-    const stranger = await createUser('Stranger');
-    expect((await parent.get(`/me/dashboard?studentId=${stranger.id}`)).statusCode).toBe(403);
+    // No parent portal any more.
+    expect((await student.get('/me/children')).statusCode).toBe(404);
 
     // Student cannot use teacher endpoints
     expect((await student.get('/admin/dashboard')).statusCode).toBe(403);

@@ -461,7 +461,7 @@ function DeleteInstituteSection({ id, name, slug, students, onDeleted }: { id: s
         <>
           <p>
             <strong>This deletes {name} forever</strong>: its website and custom domain, {students} active student{students === 1 ? "" : "s"}, batches,
-            attendance, fees and payment records, exams and results, question bank, files, team and settings. Student, parent and
+            attendance, fees and payment records, exams and results, question bank, files, team and settings. Student and
             teacher accounts that belong only to this institute are deleted too. People who also study or teach elsewhere keep their
             accounts. There is no undo and no backup in Classora.
           </p>

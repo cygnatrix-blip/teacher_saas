@@ -65,7 +65,7 @@ import { AdminTeam } from "./pages-team"
  *   /platform/*               super admin console
  *   /:slug                    teacher's landing page   (e.g. /sayanclasses)
  *   /:slug/login | /signup    teacher + students sign in / students register
- *   /:slug/app/*              student & parent area
+ *   /:slug/app/*              student area
  *   /:slug/app/exams/:id/take full-screen online exam (students only)
  *   /:slug/admin/*            teacher area
  * Static segments always win over /:slug, and the backend reserves them as slugs.
@@ -158,7 +158,7 @@ function tenantPages(): RouteObject[] {
           { path: "signup", element: <AuthPage signup /> },
           { path: "join", Component: JoinPage },
           {
-            element: <RequireRole roles={["student", "parent"]} />,
+            element: <RequireRole roles={["student"]} />,
             children: [
               {
                 path: "app",

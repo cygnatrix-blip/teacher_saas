@@ -18,21 +18,21 @@ There are four areas, all in one frontend app and one API:
 |---|---|---|---|
 | Public site | Anyone | `/<slug>` | The teacher's website: batches, fees, results, contact, join form |
 | Teacher portal | Owner, teachers, staff | `/<slug>/admin/*` | Students, batches, attendance, fees, tests, **online exams**, **question bank**, materials, notices, **team**, website, domains. Each person sees only what their permissions allow (§6) |
-| Student / parent portal | Students, parents | `/<slug>/app/*` | Dashboard, attendance, fees and online payment, tests, **online exams**, materials, notices |
+| Student portal | Students | `/<slug>/app/*` | Dashboard, attendance, fees and online payment, tests, **online exams**, materials, notices |
 | Platform console | Platform owner | `/platform/*` | Approve new teachers, plans, stats, custom-domain queue, activity |
 
 **Where people sign in.** **`/platform/login`** is for the super admin, institute owners, teachers and staff:
 - the super admin goes to `/platform`;
 - a team member of one institute goes to `/<slug>/admin`; someone on several teams picks one;
-- students and parents are signed out and shown their institute's link.
+- students are signed out and shown their institute's link.
 
-Students and parents always use their institute's page: **`/<slug>/login`** and **`/<slug>/signup`**. `/login` redirects to `/platform/login`.
+Students always use their institute's page: **`/<slug>/login`** and **`/<slug>/signup`**. `/login` redirects to `/platform/login`.
 
 **Email is the sign-in identity for everyone.**
 - Sign-up verifies the address with a 6-digit emailed code. Sign-in is by password or emailed code.
 - Phone numbers typed by people or institutes are stored only as **contact numbers** (`memberships.contact_phone`, `tenants.contact_phone`). They are never verified, never used to sign in, and used for WhatsApp reminders only.
 - The old SMS-code API (`/auth/otp/*`) still exists, but no screen uses it.
-- Student and parent codes come from the institute's own email when it is set up, and otherwise from Classora's (naming the institute), so sign-up never breaks.
+- Student codes come from the institute's own email when it is set up, and otherwise from Classora's (naming the institute), so sign-up never breaks.
 
 A teacher can also serve their site on their **own domain** (for example `rahulclasses.in`). There the same pages live at `/`, `/admin`, `/app` and the API at `/api/v1`.
 
@@ -133,7 +133,7 @@ MySQL has no row-level security, so isolation is enforced in the application by 
   - writes `tenantId` into every create, createMany and upsert;
   - strips `tenantId` from update data, so a row can't be moved to another tenant.
 - Inside a route, **always use `req.db`** (or `ctx(req).db`). A forgotten `where` then returns *nothing from other tenants*, never their rows. This is **fail-closed**.
-- The raw `prisma` client is for **global tables only** (`users`, `tenants`, `refresh_tokens`, `otp_requests`, `guardianships`, `platform_plans`, `audit_logs`, `idempotency_keys`) and for **deliberate cross-tenant reads**. Each of those reads is commented. Today they are:
+- The raw `prisma` client is for **global tables only** (`users`, `tenants`, `refresh_tokens`, `otp_requests`, `platform_plans`, `audit_logs`, `idempotency_keys`) and for **deliberate cross-tenant reads**. Each of those reads is commented. Today they are:
   - tenant resolution (`plugins/tenant.ts`);
   - the user's own "my institutes" list (`ownMembershipsRepository`);
   - the platform console (`modules/platform`);
@@ -155,10 +155,10 @@ Tests that attack isolation through the API: [tests/tenant-isolation.test.ts](..
 
 | Module | Mounted at | Responsibility |
 |---|---|---|
-| `auth` | `/auth` | Students and parents: SMS code. **Teachers and institute owners: emailed code** (`/auth/email-otp/request|verify`, sent from Classora's SMTP; creates an account with no phone). Password login with phone or email (20 wrong tries per 10 min, `LOGIN_MAX_ATTEMPTS`). Also set password, refresh, logout, `GET /auth/me` |
+| `auth` | `/auth` | Students: emailed code. **Teachers and institute owners: emailed code** (`/auth/email-otp/request|verify`, sent from Classora's SMTP; creates an account with no phone). Password login with phone or email (20 wrong tries per 10 min, `LOGIN_MAX_ATTEMPTS`). Also set password, refresh, logout, `GET /auth/me` |
 | `public` | `/public` | The tenant's public site data and public batches (no login) |
-| `membership` | `/membership` | `POST /join`: a student or parent asks to join (pending, or auto-approved by setting) |
-| `me` | `/me` | Student and parent portal: dashboard, attendance, fees, pay online, tests, materials, notices, profile, children |
+| `membership` | `/membership` | `POST /join`: a student asks to join (pending, or auto-approved by setting) |
+| `me` | `/me` | Student portal: dashboard, attendance, fees, pay online, tests, materials, notices, profile |
 | `exams` | `/admin/exams…`, `/admin/question-bank…`, `/me/exams…` | **Online exams, question bank, bulk upload, proctoring** (see §8) |
 | `admin` | `/admin` | Teacher portal: dashboard, access, students, batches, attendance, fees and payments, tests (offline marks), materials, notices, **staff (team)**, website, domains, settings |
 | `onboarding` | `/teacher-signup` (main host) | Teacher applies for an institute, checks slug availability, resubmits after rejection |
@@ -185,7 +185,7 @@ Tests that attack isolation through the API: [tests/tenant-isolation.test.ts](..
   - `loadAccess(req)`: computed once per request and cached.
   - The frontend reads `GET /admin/access` only to build the menu. The server decides.
 - Student routes (`/admin/students/:id/*`) refuse team memberships; the team is managed only through `/admin/staff`.
-- `requireRole('student','parent')`: the `/me` portal. A parent views one linked child, chosen with `?studentId=<child user id>`. `resolveStudent()` checks the guardianship link.
+- `requireRole('student')`: the `/me` portal. Students see only their own data. (There are no parent accounts: removed in Dec 2026, migration `20261204000000_remove_parents`.)
 
 ---
 
@@ -208,7 +208,6 @@ users ─┬─< memberships >─ tenants ─┬─< tenant_domains, tenant_slug
        │       │                   ├─< exams ─< exam_batches, exam_questions,
        │       │                   │           exam_attempts ─< exam_answers   (online exams)
        │       │                   └─< materials, notices, notification_logs
-       └─< guardianships (parent user ↔ student user, global)
 audit_logs, idempotency_keys, platform_plans, otp_requests, refresh_tokens   (global)
 ```
 
@@ -250,7 +249,7 @@ draft ──publish──▶ published ──(window ends | Close now)──▶ 
 2. **Answer keys never leave the server** before results are visible. The student payload has no `answerKey` and no `explanation`. A test asserts this.
 3. **The paper is frozen once anyone starts.** Questions can't be edited, and duration, start time and shuffling can't change. Teachers *Duplicate* the exam to make a new version.
 4. **No double attempts.** `UNIQUE(exam_id, membership_id, attempt_no)`. Starting twice resumes the running attempt. Submit takes a row lock (`FOR UPDATE`) and is idempotent.
-5. **Who can take it:** active students enrolled (not left) in one of the exam's batches. Parents can see the list and results, but can't start.
+5. **Who can take it:** active students enrolled (not left) in one of the exam's batches.
 6. **Shuffling** is per attempt, stored on the attempt (`questionOrder`, `optionOrder`), and deterministic from the attempt id, so it can be reproduced.
 7. **Results visibility:** `immediate`, `after_close` or `manual` (the teacher presses *Release results*). **Rank and class statistics** appear only after the window ends, and students see aggregates only: no other student's name or marks (privacy for minors).
 8. **Scoring with multiple attempts:** the best attempt counts. Ranking uses standard competition ranking (1, 2, 2, 4).
@@ -280,7 +279,7 @@ draft ──publish──▶ published ──(window ends | Close now)──▶ 
 
 **Teacher API** (`exams.manage`, batch-scoped): `GET/POST /admin/exams`, `GET/PATCH/DELETE /admin/exams/:id`, `POST …/publish | unpublish | close | release-results | duplicate`, `POST/PUT/DELETE …/questions[/:questionId]`, `PUT …/questions/order`, `POST …/questions/import`, `GET …/results`, `GET …/attempts/:attemptId`, `PUT …/attempts/:attemptId/grades`.
 
-**Student API:** `GET /me/exams`, `GET /me/exams/:id`, `GET /me/exams/:id/result` (students and parents). `POST /me/exams/:id/start`, `GET|PUT …/attempts/:attemptId[/answers]`, `POST …/submit | events` (students only).
+**Student API:** `GET /me/exams`, `GET /me/exams/:id`, `GET /me/exams/:id/result`. `POST /me/exams/:id/start`, `GET|PUT …/attempts/:attemptId[/answers]`, `POST …/submit | events` (students only).
 
 **Frontend:** the exam screen (`/app/exams/:id/take`) is full screen, outside the portal layout. It autosaves 1.2 s after each change and retries every 4 s while offline, shows save status, has a question palette with "mark for review", confirms before submit, and submits automatically at 0:00.
 
@@ -306,7 +305,7 @@ Files live on **this server's disk**, under `STORAGE_DIR/tenants/<tenantId>/<yyy
   - Branding accepts images only.
 - **Who can open what** (`canOpen`):
   - branding: public;
-  - material: the active team, plus active students of a batch that has the material (or of every batch, for "all students"), plus their linked parents;
+  - material: the active team, plus active students of a batch that has the material (or of every batch, for "all students");
   - document: team only.
 - **Opening** takes two steps, so login tokens never appear in URLs:
   1. `POST /files/:id/link` checks permission and returns a signed URL valid for 30 minutes, bound to the user.
@@ -344,7 +343,7 @@ A super admin can permanently delete a coaching centre or individual teacher (co
 `deleteTenantPermanently()` removes, in **one transaction**:
 - every tenant-owned row in all 25 tables;
 - the tenant itself;
-- every account that belonged **only** to that institute (owner, team, students, parents), with their sessions, codes and parent links.
+- every account that belonged **only** to that institute (owner, team, students), with their sessions and codes.
 
 Also:
 - Accounts that also belong to another institute are kept. Super admins are never deleted.
@@ -411,7 +410,7 @@ The console has these pages: Teachers, Approvals, **Domains**, **File storage**,
   - `useAction()` runs a mutation with busy and error state.
   - `Drawer` is the standard side form; `Loadable` handles loading, empty and error states.
 - **Session and roles:** `AppProvider` in [ui.tsx](../frontend/src/app/ui.tsx) keeps `{role, slug, name}`. `RequireRole` gates routes. Staff use the teacher area, and the server still enforces owner-only actions. **The client role is only for navigation; the server checks everything.**
-- **Pages:** `pages-public.tsx` (sites, login), `pages-saas.tsx` (marketing, teacher signup), `pages-admin.tsx` (teacher), `pages-app.tsx` (student and parent), `pages-exams.tsx` (online exams, both sides), `pages-platform.tsx` (platform console).
+- **Pages:** `pages-public.tsx` (sites, login), `pages-saas.tsx` (marketing, teacher signup), `pages-admin.tsx` (teacher), `pages-app.tsx` (student), `pages-exams.tsx` (online exams, both sides), `pages-platform.tsx` (platform console).
 - **Styling:** design tokens in `index.css` `:root`:
   - colours (`--brand`, `--ink`, `--muted`, `--line`, …);
   - a **type scale** (`--text-2xs` 11px for uppercase tags only, then `--text-xs` 12px up to `--text-2xl`);

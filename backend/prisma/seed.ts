@@ -1,6 +1,6 @@
 /**
  * Dev seed: 1 platform admin, 2 teachers (rahulsir, shreyamaam), 10 students
- * (student #1 "Aarav" belongs to BOTH teachers), 1 parent, batches, attendance,
+ * (student #1 "Aarav" belongs to BOTH teachers), batches, attendance,
  * invoices, payments, tests, materials, notices.
  *
  * Wipes all data first — never run against production.
@@ -57,7 +57,6 @@ async function wipe() {
     prisma.emailOutbox.deleteMany(),
     // platform_settings (e.g. Google Drive keys) are configuration, not demo data: kept.
     prisma.tenant.deleteMany(),
-    prisma.guardianship.deleteMany(),
     prisma.refreshToken.deleteMany(),
     prisma.otpRequest.deleteMany(),
     prisma.user.deleteMany(),
@@ -111,10 +110,6 @@ async function main() {
       }),
     ),
   );
-  const parent = await prisma.user.create({
-    data: { phone: '+919000000201', email: 'parent@demo.classora.in', emailVerifiedAt: new Date(), name: 'Neha Mehta', passwordHash: pw },
-  });
-  await prisma.guardianship.create({ data: { parentUserId: parent.id, studentUserId: students[0].id } });
 
   // ── Tenants ──
   const rahulT = await prisma.tenant.create({
@@ -321,10 +316,7 @@ async function main() {
   });
   await prisma.membership.create({ data: { tenantId: pendingT.id, userId: applicant.id, role: 'teacher', status: 'active', joinedAt: new Date() } });
 
-  // Parent linked to Aarav in Rahul's institute; one pending join request to show the queue.
-  await prisma.membership.create({
-    data: { tenantId: rahulT.id, userId: parent.id, role: 'parent', status: 'active', joinedAt: day(-60) },
-  });
+  // One pending join request to show the queue.
   await prisma.membership.create({
     data: { tenantId: rahulT.id, userId: students[9].id, role: 'student', status: 'pending', displayName: students[9].name },
   });
@@ -371,7 +363,6 @@ async function main() {
   Owners         : rahul@example.com (/rahulsir), shreya@example.com (/shreyamaam)  → /platform/login
   Applicant      : +919000000301 (ankit-physics, pending approval)
   Students       : student1@demo.classora.in … student10@demo.classora.in  (sign in at /rahulsir or /shreyamaam; student1 is in both)
-  Parent         : parent@demo.classora.in (guardian of Aarav, at /rahulsir)
   /rahulsir is a coaching centre:
     Teacher      : priya@demo.classora.in (Class 9 Science only)  → /platform/login
     Question setter : amit@demo.classora.in (question bank only)  → /platform/login`);

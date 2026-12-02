@@ -116,7 +116,7 @@ export const tenantEmails = {
       footer: instituteFooter(o.institute),
     }),
 
-  /** Student / parent sign-up code, sent from the institute's own email. */
+  /** Student sign-up code, sent from the institute's own email. */
   otp: (o: { institute: string; code: string; minutes: number }) =>
     render(`${o.code} is your ${o.institute} verification code`, {
       heading: 'Your verification code',
