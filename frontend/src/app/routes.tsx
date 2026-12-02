@@ -48,7 +48,8 @@ import {
   PlatformSubscriptions,
   PlatformTeachers,
 } from "./pages-platform"
-import { TeacherPlatformLanding, TeacherSignupPage } from "./pages-saas"
+import { TeacherSignupPage } from "./pages-saas"
+import { ClassoraLanding } from "./pages-landing"
 import { PlatformDomains, PlatformIntegrations, PlatformStorage } from "./pages-platform-ops"
 import { AdminExamDetail, AdminExams, AdminQuestionBank, ExamResultPage, ExamTakePage, ExamsPage } from "./pages-exams"
 import { AdminTeam } from "./pages-team"
@@ -76,7 +77,7 @@ export const createMainRouter = () =>
     Component: AppProvider,
     ErrorBoundary: RouteError,
     children: [
-      { index: true, Component: TeacherPlatformLanding },
+      { index: true, Component: ClassoraLanding },
       { path: "teacher-signup", Component: TeacherSignupPage },
       // Owners, teachers and staff sign in at /platform/login; students use their institute's page.
       { path: "login", element: <Navigate replace to="/platform/login" /> },

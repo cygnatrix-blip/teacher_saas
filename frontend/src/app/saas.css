@@ -1,0 +1,1581 @@
+/* Classora marketing site (design-ref App.tsx). Every rule is scoped to .saas and every
+ * class is prefixed sx- so nothing collides with the app's own styles. */
+
+.saas {
+  --ink: #12223f;
+  --navy: #101f3b;
+  --blue: #335eea;
+  --blue-dark: #284bc6;
+  --orange: #f28a5b;
+  --cream: #f7f6f1;
+  --muted: #647087;
+  --line: #e3e7ee;
+  --white: #fff;
+}
+
+
+
+
+  .saas {
+    margin: 0;
+    background: #fff;
+    color: var(--ink);
+    font-family: "DM Sans", system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  .saas h1,
+.saas h2,
+.saas h3,
+.saas p {
+    margin: 0;
+  }
+  .saas h1,
+.saas h2,
+.saas h3,
+.saas .sx-brand {
+    font-family: "Manrope", system-ui, sans-serif;
+  }
+  .saas a {
+    color: inherit;
+    text-decoration: none;
+  }
+  .saas button {
+    color: inherit;
+  }
+
+
+.saas, .saas * {
+  box-sizing: border-box;
+}
+.saas .sx-site-shell {
+  overflow: hidden;
+}
+.saas .sx-container {
+  width: min(1180px, calc(100% - 48px));
+  margin-inline: auto;
+}
+.saas .sx-section {
+  padding: 112px 0;
+}
+
+.saas .sx-nav-wrap {
+  position: absolute;
+  z-index: 50;
+  top: 0;
+  left: 0;
+  width: 100%;
+}
+.saas .sx-nav {
+  height: 86px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.saas .sx-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 800;
+  font-size: 21px;
+  letter-spacing: -0.6px;
+  color: var(--navy);
+}
+.saas .sx-brand-mark {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  background: var(--blue);
+  color: #fff;
+  transform: rotate(-7deg);
+  box-shadow: 0 7px 16px #335eea3d;
+}
+.saas .sx-brand-mark span {
+  transform: rotate(7deg);
+  font-size: 18px;
+}
+.saas .sx-nav-links {
+  display: flex;
+  align-items: center;
+  gap: 35px;
+  margin-left: 90px;
+}
+.saas .sx-nav-links > a,
+.saas .sx-login-link {
+  font-size: 14px;
+  font-weight: 600;
+  color: #46536b;
+  transition: color 0.2s;
+}
+.saas .sx-nav-links > a:hover,
+.saas .sx-login-link:hover {
+  color: var(--blue);
+}
+.saas .sx-nav-actions {
+  display: flex;
+  align-items: center;
+  gap: 25px;
+}
+.saas .sx-mobile-actions,
+.saas .sx-menu-button {
+  display: none;
+}
+
+.saas .sx-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  background: var(--blue);
+  color: #fff;
+  padding: 14px 21px;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 700;
+  box-shadow: 0 10px 24px #335eea2e;
+  transition:
+    transform 0.2s,
+    background 0.2s,
+    box-shadow 0.2s;
+}
+.saas .sx-button:hover {
+  background: var(--blue-dark);
+  transform: translateY(-2px);
+  box-shadow: 0 14px 28px #335eea38;
+}
+.saas .sx-button-small {
+  padding: 11px 17px;
+  border-radius: 8px;
+}
+.saas .sx-button-large {
+  padding: 16px 23px;
+  font-size: 15px;
+}
+.saas .sx-button-secondary {
+  background: #fff;
+  color: var(--ink);
+  border: 1px solid var(--line);
+  box-shadow: none;
+}
+.saas .sx-button-secondary:hover {
+  background: #f7f8fb;
+  color: var(--blue);
+  box-shadow: none;
+}
+
+.saas .sx-hero {
+  position: relative;
+  min-height: 795px;
+  padding: 156px 0 100px;
+  background: linear-gradient(124deg, #f8f8f4 0%, #f4f5f0 56%, #eef2f3 100%);
+}
+.saas .sx-hero::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 1px;
+  background: #dce2e7;
+}
+.saas .sx-hero-orb {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(2px);
+  pointer-events: none;
+}
+.saas .sx-orb-one {
+  width: 420px;
+  height: 420px;
+  background: #e4e9dc;
+  right: -160px;
+  top: 30px;
+  opacity: 0.65;
+}
+.saas .sx-orb-two {
+  width: 290px;
+  height: 290px;
+  border: 1px solid #d8ddd3;
+  left: -170px;
+  bottom: 30px;
+}
+.saas .sx-hero-grid {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: 0.93fr 1.07fr;
+  align-items: center;
+  gap: 72px;
+}
+.saas .sx-eyebrow {
+  width: max-content;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  border: 1px solid #dce2dc;
+  background: #ffffffb3;
+  color: #53615a;
+  border-radius: 30px;
+  padding: 7px 11px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.065em;
+  text-transform: uppercase;
+}
+.saas .sx-hero h1 {
+  max-width: 570px;
+  margin-top: 27px;
+  font-size: clamp(50px, 5.2vw, 72px);
+  line-height: 1.04;
+  letter-spacing: -3.8px;
+  font-weight: 800;
+  color: var(--navy);
+}
+.saas h1 em,
+.saas h2 em {
+  color: var(--orange);
+  font-style: normal;
+}
+.saas .sx-hero-lede {
+  max-width: 530px;
+  margin-top: 26px;
+  color: #59657a;
+  font-size: 18px;
+  line-height: 1.68;
+}
+.saas .sx-hero-actions {
+  display: flex;
+  align-items: center;
+  gap: 26px;
+  margin-top: 35px;
+}
+.saas .sx-text-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: #34435e;
+  font-size: 14px;
+  font-weight: 700;
+}
+.saas .sx-play-icon {
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #fff;
+  border: 1px solid #dfe3e8;
+  color: var(--blue);
+}
+.saas .sx-hero-proof {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 40px;
+  padding-top: 28px;
+  border-top: 1px solid #dfe3df;
+  max-width: 440px;
+}
+.saas .sx-avatar-stack {
+  display: flex;
+}
+.saas .sx-avatar-stack span {
+  display: grid;
+  place-items: center;
+  width: 35px;
+  height: 35px;
+  margin-left: -7px;
+  border: 3px solid #f5f6f1;
+  border-radius: 50%;
+  background: #d7dfe9;
+  font-size: 12px;
+  font-weight: 800;
+  color: #34445d;
+}
+.saas .sx-avatar-stack span:first-child {
+  margin-left: 0;
+  background: #f4c9ae;
+}
+.saas .sx-avatar-stack span:nth-child(2) {
+  background: #bedbd4;
+}
+.saas .sx-avatar-stack span:nth-child(3) {
+  background: #d5cef0;
+}
+.saas .sx-hero-proof p {
+  font-size: 12px;
+  line-height: 1.55;
+  color: #788296;
+}
+.saas .sx-hero-proof strong {
+  color: #283850;
+  font-size: 13px;
+}
+.saas .sx-hero-visual {
+  position: relative;
+  padding: 14px 6px 14px 20px;
+}
+.saas .sx-image-frame {
+  position: relative;
+  border-radius: 148px 148px 20px 20px;
+  overflow: hidden;
+  box-shadow: 0 28px 70px #53616f29;
+  background: #ddd;
+  aspect-ratio: 1.02;
+}
+.saas .sx-image-frame::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  box-shadow: inset 0 0 0 1px #ffffff8c;
+  border-radius: inherit;
+}
+.saas .sx-image-frame img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 64% center;
+}
+.saas .sx-floating-card {
+  position: absolute;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 13px 15px;
+  background: #ffffffef;
+  border: 1px solid #fff;
+  border-radius: 12px;
+  box-shadow: 0 15px 35px #34425a26;
+  backdrop-filter: blur(8px);
+}
+.saas .sx-floating-card small,
+.saas .sx-floating-card strong {
+  display: block;
+  white-space: nowrap;
+}
+.saas .sx-floating-card small {
+  color: #8790a0;
+  font-size: 12px;
+  margin-bottom: 2px;
+}
+.saas .sx-floating-card strong {
+  font-size: 12px;
+}
+.saas .sx-float-icon {
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border-radius: 9px;
+}
+.saas .sx-float-icon.green {
+  background: #e3f5ed;
+  color: #26946d;
+}
+.saas .sx-float-icon.orange {
+  background: #fff0e4;
+  color: #d57446;
+}
+.saas .sx-attendance-card {
+  top: 26%;
+  left: -42px;
+}
+.saas .sx-payment-card {
+  right: -30px;
+  bottom: 17%;
+}
+.saas .sx-trend {
+  color: #29956f;
+  background: #e9f7f1;
+  font-size: 12px;
+  font-weight: 800;
+  padding: 4px 6px;
+  border-radius: 5px;
+}
+.saas .sx-mini-stamp {
+  position: absolute;
+  right: 18px;
+  top: 19px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 11px;
+  border-radius: 8px;
+  background: #14223bc9;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  backdrop-filter: blur(5px);
+}
+
+.saas .sx-trust-strip {
+  background: #fff;
+  border-bottom: 1px solid #e9ebef;
+}
+.saas .sx-trust-inner {
+  min-height: 104px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 30px;
+}
+.saas .sx-trust-inner > p {
+  max-width: 190px;
+  font: 700 12px/1.4 "Manrope";
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #8a93a3;
+}
+.saas .sx-trust-items {
+  flex: 1;
+  display: flex;
+  justify-content: flex-end;
+  gap: 35px;
+}
+.saas .sx-trust-items span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #4e5b70;
+  font-size: 12px;
+  font-weight: 600;
+}
+.saas .sx-trust-items svg {
+  color: #29956f;
+}
+
+.saas .sx-product-section {
+  background: #fff;
+}
+.saas .sx-product-grid {
+  display: grid;
+  grid-template-columns: 1.15fr 0.85fr;
+  gap: 98px;
+  align-items: center;
+}
+.saas .sx-dashboard-wrap {
+  position: relative;
+}
+.saas .sx-dashboard {
+  display: grid;
+  grid-template-columns: 145px 1fr;
+  min-height: 430px;
+  border: 1px solid #e0e5ed;
+  background: #f7f9fc;
+  border-radius: 16px;
+  overflow: hidden;
+  box-shadow: 0 25px 60px #24395b1a;
+  transform: perspective(1400px) rotateY(4deg) rotateX(1deg);
+  transform-origin: center;
+}
+.saas .sx-dash-sidebar {
+  background: #132544;
+  color: #fff;
+  padding: 20px 14px;
+  display: flex;
+  flex-direction: column;
+}
+.saas .sx-dash-logo {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  letter-spacing: 0.1em;
+  margin: 0 7px 28px;
+}
+.saas .sx-dash-logo > span {
+  display: grid;
+  place-items: center;
+  width: 21px;
+  height: 21px;
+  border-radius: 6px;
+  background: var(--blue);
+}
+.saas .sx-dash-nav-item {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  padding: 10px 9px;
+  border-radius: 7px;
+  color: #96a4ba;
+  font-size: 12px;
+  margin-bottom: 3px;
+}
+.saas .sx-dash-nav-item i {
+  width: 11px;
+  height: 11px;
+  border: 1.5px solid currentColor;
+  border-radius: 3px;
+}
+.saas .sx-dash-nav-item.active {
+  background: #ffffff13;
+  color: #fff;
+}
+.saas .sx-dash-profile {
+  margin-top: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-top: 1px solid #ffffff17;
+  padding-top: 14px;
+}
+.saas .sx-dash-profile > span,
+.saas .sx-dash-avatar {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #f2c9ad;
+  color: #39445a;
+  font-size: 12px;
+  font-weight: 800;
+}
+.saas .sx-dash-profile strong,
+.saas .sx-dash-profile small {
+  display: block;
+  font-size: 12px;
+}
+.saas .sx-dash-profile small {
+  color: #8998af;
+  margin-top: 2px;
+}
+.saas .sx-dash-main {
+  padding: 24px 22px;
+  min-width: 0;
+}
+.saas .sx-dash-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.saas .sx-dash-top small {
+  color: #9ca6b5;
+  font-size: 12px;
+}
+.saas .sx-dash-top h3 {
+  font-size: 16px;
+  margin-top: 3px;
+}
+.saas .sx-stat-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin-top: 21px;
+}
+.saas .sx-stat-grid > div {
+  position: relative;
+  background: #fff;
+  border: 1px solid #e8ebf1;
+  padding: 13px;
+  border-radius: 9px;
+}
+.saas .sx-stat-grid small,
+.saas .sx-stat-grid strong,
+.saas .sx-stat-grid em {
+  display: block;
+}
+.saas .sx-stat-grid small {
+  color: #9099a8;
+  font-size: 12px;
+  margin: 11px 0 3px;
+}
+.saas .sx-stat-grid strong {
+  font-size: 17px;
+}
+.saas .sx-stat-grid em {
+  font-style: normal;
+  color: #49a57f;
+  font-size: 12px;
+  margin-top: 2px;
+}
+.saas .sx-stat-symbol {
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border-radius: 7px;
+}
+.saas .sx-stat-symbol.blue {
+  background: #edf1ff;
+  color: var(--blue);
+}
+.saas .sx-stat-symbol.green {
+  background: #e8f7f0;
+  color: #2c9b73;
+}
+.saas .sx-stat-symbol.orange {
+  background: #fff0e7;
+  color: #e17c4d;
+}
+.saas .sx-dash-lower {
+  display: grid;
+  grid-template-columns: 1.15fr 0.85fr;
+  gap: 10px;
+  margin-top: 10px;
+}
+.saas .sx-chart-card,
+.saas .sx-activity-card {
+  background: #fff;
+  border: 1px solid #e8ebf1;
+  border-radius: 9px;
+  padding: 13px;
+  min-width: 0;
+}
+.saas .sx-card-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.saas .sx-card-heading strong {
+  font-size: 12px;
+}
+.saas .sx-card-heading small {
+  font-size: 12px;
+  color: #97a1af;
+}
+.saas .sx-bars {
+  height: 105px;
+  display: flex;
+  align-items: end;
+  gap: 8px;
+  padding: 15px 3px 0;
+  border-bottom: 1px solid #e9edf3;
+  background: repeating-linear-gradient(to bottom, transparent 0, transparent 25px, #f0f2f6 26px);
+}
+.saas .sx-bars span {
+  flex: 1;
+  background: linear-gradient(#6d8cf2, #335eea);
+  border-radius: 3px 3px 0 0;
+  opacity: 0.86;
+}
+.saas .sx-chart-labels {
+  display: flex;
+  justify-content: space-between;
+  color: #9ba3b1;
+  font-size: 12px;
+  padding-top: 6px;
+}
+.saas .sx-activity {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  padding: 11px 0;
+  border-bottom: 1px solid #edf0f4;
+}
+.saas .sx-activity:last-child {
+  border: 0;
+}
+.saas .sx-activity > span {
+  width: 23px;
+  height: 23px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #edf1ff;
+  color: #5368a8;
+  font-size: 12px;
+  font-weight: 700;
+}
+.saas .sx-activity strong,
+.saas .sx-activity small {
+  display: block;
+  font-size: 12px;
+}
+.saas .sx-activity small {
+  color: #a0a7b2;
+  margin-top: 2px;
+}
+.saas .sx-dashboard-note {
+  position: absolute;
+  left: 30px;
+  bottom: -22px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  background: #fff;
+  border: 1px solid #e0e5ed;
+  box-shadow: 0 10px 25px #253a5a1a;
+  padding: 11px 14px;
+  border-radius: 9px;
+  color: #52617a;
+  font-size: 12px;
+  font-weight: 600;
+}
+.saas .sx-section-kicker {
+  display: block;
+  color: var(--blue);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  margin-bottom: 17px;
+}
+.saas .sx-product-copy h2,
+.saas .sx-section-heading h2,
+.saas .sx-faq-intro h2 {
+  font-size: clamp(35px, 4vw, 50px);
+  line-height: 1.12;
+  letter-spacing: -2.1px;
+  color: var(--navy);
+}
+.saas .sx-product-copy > p {
+  margin-top: 23px;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1.75;
+}
+.saas .sx-benefit-list {
+  display: grid;
+  gap: 20px;
+  margin: 30px 0;
+}
+.saas .sx-benefit-list > div {
+  display: flex;
+  gap: 14px;
+}
+.saas .sx-benefit-list > div > span {
+  flex: 0 0 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  background: #edf1ff;
+  color: var(--blue);
+  border-radius: 9px;
+}
+.saas .sx-benefit-list strong {
+  display: block;
+  font-size: 14px;
+  margin-bottom: 3px;
+}
+.saas .sx-benefit-list p {
+  color: #788296;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.saas .sx-inline-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--blue);
+  font-size: 13px;
+  font-weight: 700;
+}
+.saas .sx-inline-link:hover svg {
+  transform: translateX(3px);
+}
+.saas .sx-inline-link svg {
+  transition: transform 0.2s;
+}
+
+.saas .sx-features-section {
+  background: var(--cream);
+}
+.saas .sx-section-heading {
+  text-align: center;
+  max-width: 660px;
+  margin: 0 auto 55px;
+}
+.saas .sx-section-heading p {
+  max-width: 540px;
+  margin: 18px auto 0;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1.7;
+}
+.saas .sx-feature-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+}
+.saas .sx-feature-card {
+  position: relative;
+  min-height: 242px;
+  padding: 27px;
+  border: 1px solid #e3e4df;
+  background: #fff;
+  border-radius: 13px;
+  transition:
+    transform 0.25s,
+    box-shadow 0.25s;
+}
+.saas .sx-feature-card:hover {
+  transform: translateY(-5px);
+  box-shadow: 0 20px 40px #27384e12;
+}
+.saas .sx-feature-icon {
+  width: 45px;
+  height: 45px;
+  display: grid;
+  place-items: center;
+  border-radius: 11px;
+}
+.saas .sx-feature-icon.blue {
+  background: #edf1ff;
+  color: #335eea;
+}
+.saas .sx-feature-icon.green {
+  background: #e8f6ef;
+  color: #2b9a70;
+}
+.saas .sx-feature-icon.orange {
+  background: #fff0e6;
+  color: #de7a4b;
+}
+.saas .sx-feature-icon.violet {
+  background: #f0ecff;
+  color: #7155d9;
+}
+.saas .sx-feature-icon.rose {
+  background: #ffedf0;
+  color: #d85c72;
+}
+.saas .sx-feature-icon.cyan {
+  background: #e7f5f6;
+  color: #278892;
+}
+.saas .sx-feature-card h3 {
+  font-size: 16px;
+  letter-spacing: -0.3px;
+  margin-top: 21px;
+}
+.saas .sx-feature-card p {
+  color: #707b8e;
+  font-size: 12px;
+  line-height: 1.65;
+  margin-top: 9px;
+  max-width: 290px;
+}
+.saas .sx-feature-card > a {
+  position: absolute;
+  right: 23px;
+  bottom: 24px;
+  width: 30px;
+  height: 30px;
+  border: 1px solid #e2e5e9;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: #60708a;
+  transition: 0.2s;
+}
+.saas .sx-feature-card:hover > a {
+  background: var(--blue);
+  color: #fff;
+  border-color: var(--blue);
+}
+
+.saas .sx-story-section {
+  background: #fff;
+}
+.saas .sx-story-card {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1.3fr 0.7fr;
+  background: var(--navy);
+  border-radius: 22px;
+  color: #fff;
+  overflow: hidden;
+  box-shadow: 0 25px 55px #14254025;
+}
+.saas .sx-story-card::after {
+  content: "";
+  position: absolute;
+  right: -80px;
+  top: -190px;
+  width: 440px;
+  height: 440px;
+  border: 1px solid #ffffff14;
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 70px #ffffff08,
+    0 0 0 140px #ffffff05;
+}
+.saas .sx-story-copy {
+  padding: 58px 65px;
+  position: relative;
+  z-index: 1;
+}
+.saas .sx-quote-mark {
+  font: 700 73px/1 Georgia;
+  color: var(--orange);
+  height: 46px;
+  display: block;
+}
+.saas .sx-story-copy blockquote {
+  margin: 18px 0 30px;
+  font: 500 24px/1.52 "Manrope";
+  letter-spacing: -0.5px;
+  max-width: 650px;
+}
+.saas .sx-story-person {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.saas .sx-story-person > span {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  background: #efc2a4;
+  color: #34415b;
+  border-radius: 50%;
+  font-size: 12px;
+  font-weight: 800;
+}
+.saas .sx-story-person strong,
+.saas .sx-story-person small {
+  display: block;
+}
+.saas .sx-story-person strong {
+  font-size: 12px;
+}
+.saas .sx-story-person small {
+  color: #9eabc0;
+  font-size: 12px;
+  margin-top: 3px;
+}
+.saas .sx-story-results {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  align-content: center;
+  gap: 0;
+  padding: 35px 55px;
+  border-left: 1px solid #ffffff15;
+  background: #ffffff05;
+}
+.saas .sx-story-results div {
+  padding: 19px 0;
+  border-bottom: 1px solid #ffffff17;
+}
+.saas .sx-story-results div:last-child {
+  border: 0;
+}
+.saas .sx-story-results strong,
+.saas .sx-story-results span {
+  display: block;
+}
+.saas .sx-story-results strong {
+  font: 800 31px "Manrope";
+  color: #fff;
+}
+.saas .sx-story-results span {
+  font-size: 12px;
+  color: #9facbd;
+  margin-top: 3px;
+}
+
+.saas .sx-pricing-section {
+  background: #f7f8fb;
+}
+.saas .sx-pricing-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 20px;
+  max-width: 800px;
+  margin: 0 auto;
+}
+.saas .sx-price-card {
+  position: relative;
+  background: #fff;
+  border: 1px solid #e0e5ec;
+  border-radius: 15px;
+  padding: 35px;
+}
+.saas .sx-price-card.featured {
+  border: 2px solid var(--blue);
+  box-shadow: 0 18px 45px #335eea1b;
+}
+.saas .sx-popular {
+  position: absolute;
+  right: 18px;
+  top: 17px;
+  background: #edf1ff;
+  color: var(--blue);
+  border-radius: 20px;
+  padding: 6px 9px;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+.saas .sx-plan-label {
+  color: #6f7a8d;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+}
+.saas .sx-price-card h3 {
+  font-size: 38px;
+  margin-top: 19px;
+  letter-spacing: -1.5px;
+}
+.saas .sx-price-card h3 sup {
+  font-size: 18px;
+  vertical-align: 12px;
+}
+.saas .sx-price-card h3 small {
+  font: 500 11px "DM Sans";
+  color: #8a93a2;
+  letter-spacing: 0;
+}
+.saas .sx-price-card > p {
+  color: #7a8494;
+  font-size: 12px;
+  line-height: 1.6;
+  margin: 10px 0 24px;
+}
+.saas .sx-price-card ul {
+  list-style: none;
+  padding: 22px 0;
+  margin: 0;
+  border-top: 1px solid #edf0f3;
+  display: grid;
+  gap: 13px;
+}
+.saas .sx-price-card li {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: #4c596d;
+  font-size: 12px;
+}
+.saas .sx-price-card li span {
+  width: 19px;
+  height: 19px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #e8f6ef;
+  color: #23926a;
+}
+.saas .sx-price-card .sx-button {
+  width: 100%;
+  margin-top: 8px;
+}
+
+.saas .sx-faq-section {
+  background: #fff;
+}
+.saas .sx-faq-grid {
+  display: grid;
+  grid-template-columns: 0.65fr 1.35fr;
+  gap: 110px;
+  align-items: start;
+}
+.saas .sx-faq-intro h2 {
+  font-size: 39px;
+}
+.saas .sx-faq-intro > p {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.7;
+  margin: 18px 0 24px;
+  max-width: 330px;
+}
+.saas .sx-faq-item {
+  border-bottom: 1px solid #e3e7ec;
+}
+.saas .sx-faq-item:first-child {
+  border-top: 1px solid #e3e7ec;
+}
+.saas .sx-faq-item button {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  text-align: left;
+  border: 0;
+  background: transparent;
+  padding: 22px 0;
+  font: 700 14px "Manrope";
+  cursor: pointer;
+}
+.saas .sx-faq-item button i {
+  width: 27px;
+  height: 27px;
+  border: 1px solid #e0e4e9;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  transition: 0.25s;
+}
+.saas .sx-faq-item.open button i {
+  background: var(--blue);
+  color: #fff;
+  border-color: var(--blue);
+  transform: rotate(90deg);
+}
+.saas .sx-faq-answer {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 0.3s ease;
+}
+.saas .sx-faq-answer p {
+  overflow: hidden;
+  color: #6c788a;
+  font-size: 12px;
+  line-height: 1.7;
+}
+.saas .sx-faq-item.open .sx-faq-answer {
+  grid-template-rows: 1fr;
+}
+.saas .sx-faq-item.open .sx-faq-answer p {
+  padding: 0 45px 22px 0;
+}
+
+.saas .sx-cta-section {
+  padding: 0 0 90px;
+  background: #fff;
+}
+.saas .sx-cta-card {
+  position: relative;
+  overflow: hidden;
+  text-align: center;
+  background: var(--blue);
+  color: #fff;
+  border-radius: 23px;
+  padding: 72px 30px;
+  box-shadow: 0 25px 60px #335eea38;
+}
+.saas .sx-cta-card::before,
+.saas .sx-cta-card::after {
+  content: "";
+  position: absolute;
+  border: 1px solid #ffffff1f;
+  border-radius: 50%;
+}
+.saas .sx-cta-card::before {
+  width: 430px;
+  height: 430px;
+  left: -220px;
+  top: -120px;
+}
+.saas .sx-cta-card::after {
+  width: 320px;
+  height: 320px;
+  right: -120px;
+  bottom: -200px;
+  box-shadow: 0 0 0 55px #ffffff0a;
+}
+.saas .sx-eyebrow.light {
+  position: relative;
+  z-index: 1;
+  margin: 0 auto;
+  background: #ffffff16;
+  border-color: #ffffff28;
+  color: #fff;
+}
+.saas .sx-cta-card h2 {
+  position: relative;
+  z-index: 1;
+  font-size: 47px;
+  line-height: 1.1;
+  letter-spacing: -2.4px;
+  margin-top: 24px;
+}
+.saas .sx-cta-card > p {
+  position: relative;
+  z-index: 1;
+  color: #dbe3ff;
+  font-size: 14px;
+  line-height: 1.6;
+  max-width: 570px;
+  margin: 20px auto;
+}
+.saas .sx-cta-actions {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 20px;
+  margin-top: 30px;
+}
+.saas .sx-button-light {
+  background: #fff;
+  color: var(--blue);
+  box-shadow: 0 12px 25px #1c3c9d4d;
+}
+.saas .sx-button-light:hover {
+  background: #fff;
+  color: var(--blue);
+}
+.saas .sx-cta-actions > span {
+  font-size: 12px;
+  color: #dbe3ff;
+}
+
+.saas footer {
+  background: #101d35;
+  color: #fff;
+  padding: 66px 0 22px;
+}
+.saas .sx-footer-main {
+  display: grid;
+  grid-template-columns: 1fr 1.3fr;
+  gap: 80px;
+  padding-bottom: 50px;
+}
+.saas .sx-brand-light {
+  color: #fff;
+}
+.saas .sx-footer-brand p {
+  color: #8e9bb0;
+  font-size: 12px;
+  line-height: 1.7;
+  max-width: 290px;
+  margin-top: 18px;
+}
+.saas .sx-footer-links {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 35px;
+}
+.saas .sx-footer-links div {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.saas .sx-footer-links strong {
+  font-size: 12px;
+  margin-bottom: 4px;
+}
+.saas .sx-footer-links a {
+  color: #8997ad;
+  font-size: 12px;
+  transition: 0.2s;
+}
+.saas .sx-footer-links a:hover {
+  color: #fff;
+}
+.saas .sx-footer-bottom {
+  display: flex;
+  justify-content: space-between;
+  border-top: 1px solid #ffffff13;
+  padding-top: 20px;
+  color: #75839a;
+  font-size: 12px;
+}
+
+@media (max-width: 980px) {
+  .saas .sx-nav-links {
+    margin-left: 20px;
+    gap: 22px;
+  }
+  .saas .sx-hero-grid {
+    grid-template-columns: 1fr 1fr;
+    gap: 35px;
+  }
+  .saas .sx-hero h1 {
+    font-size: 52px;
+  }
+  .saas .sx-floating-card {
+    transform: scale(0.85);
+  }
+  .saas .sx-attendance-card {
+    left: -30px;
+  }
+  .saas .sx-payment-card {
+    right: -25px;
+  }
+  .saas .sx-trust-items {
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+  .saas .sx-product-grid {
+    gap: 55px;
+  }
+  .saas .sx-dashboard {
+    grid-template-columns: 120px 1fr;
+  }
+  .saas .sx-dash-main {
+    padding: 20px 14px;
+  }
+  .saas .sx-feature-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .saas .sx-faq-grid {
+    gap: 60px;
+  }
+}
+
+@media (max-width: 760px) {
+  .saas .sx-container {
+    width: min(100% - 32px, 600px);
+  }
+  .saas .sx-section {
+    padding: 78px 0;
+  }
+  .saas .sx-nav {
+    height: 74px;
+  }
+  .saas .sx-nav-actions {
+    display: none;
+  }
+  .saas .sx-menu-button {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    border: 1px solid #dbe0e5;
+    border-radius: 9px;
+    background: #ffffffb8;
+    cursor: pointer;
+  }
+  .saas .sx-nav-links {
+    position: absolute;
+    top: 68px;
+    left: 16px;
+    right: 16px;
+    margin: 0;
+    padding: 20px;
+    display: none;
+    align-items: stretch;
+    flex-direction: column;
+    gap: 0;
+    background: #fff;
+    border: 1px solid #e2e6ea;
+    border-radius: 14px;
+    box-shadow: 0 20px 45px #1b2b471f;
+  }
+  .saas .sx-nav-links.is-open {
+    display: flex;
+  }
+  .saas .sx-nav-links > a {
+    padding: 12px;
+  }
+  .saas .sx-mobile-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-top: 1px solid #eceef1;
+    padding: 16px 10px 0;
+    margin-top: 8px;
+    font-size: 14px;
+    font-weight: 700;
+  }
+  .saas .sx-hero {
+    padding: 120px 0 70px;
+  }
+  .saas .sx-hero-grid {
+    grid-template-columns: 1fr;
+    gap: 55px;
+  }
+  .saas .sx-hero h1 {
+    font-size: clamp(44px, 13vw, 62px);
+    letter-spacing: -3px;
+  }
+  .saas .sx-hero-lede {
+    font-size: 16px;
+  }
+  .saas .sx-hero-actions {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 17px;
+  }
+  .saas .sx-text-button {
+    justify-content: center;
+  }
+  .saas .sx-hero-visual {
+    padding: 0 7px 0 18px;
+    max-width: 560px;
+    margin: auto;
+  }
+  .saas .sx-image-frame {
+    border-radius: 95px 95px 16px 16px;
+  }
+  .saas .sx-attendance-card {
+    left: -8px;
+  }
+  .saas .sx-payment-card {
+    right: -14px;
+  }
+  .saas .sx-hero-proof {
+    margin-top: 30px;
+  }
+  .saas .sx-trust-inner {
+    padding: 28px 0;
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .saas .sx-trust-inner > p {
+    max-width: none;
+  }
+  .saas .sx-trust-items {
+    justify-content: flex-start;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    width: 100%;
+  }
+  .saas .sx-product-grid {
+    grid-template-columns: 1fr;
+    gap: 75px;
+  }
+  .saas .sx-dashboard {
+    transform: none;
+    grid-template-columns: 96px 1fr;
+    min-height: 380px;
+  }
+  .saas .sx-dash-sidebar {
+    padding: 16px 8px;
+  }
+  .saas .sx-dash-logo strong,
+.saas .sx-dash-nav-item span,
+.saas .sx-dash-profile div {
+    display: none;
+  }
+  .saas .sx-dash-logo {
+    justify-content: center;
+    margin: 0 0 25px;
+  }
+  .saas .sx-dash-nav-item {
+    justify-content: center;
+  }
+  .saas .sx-dash-profile {
+    justify-content: center;
+  }
+  .saas .sx-dash-main {
+    padding: 18px 11px;
+  }
+  .saas .sx-stat-grid {
+    gap: 5px;
+  }
+  .saas .sx-stat-grid > div {
+    padding: 9px;
+  }
+  .saas .sx-stat-grid small {
+    font-size: 12px;
+  }
+  .saas .sx-dash-lower {
+    grid-template-columns: 1fr;
+  }
+  .saas .sx-activity-card {
+    display: none;
+  }
+  .saas .sx-dashboard-note {
+    left: 18px;
+  }
+  .saas .sx-product-copy h2,
+.saas .sx-section-heading h2 {
+    font-size: 38px;
+  }
+  .saas .sx-feature-grid {
+    grid-template-columns: 1fr;
+  }
+  .saas .sx-feature-card {
+    min-height: 220px;
+  }
+  .saas .sx-story-card {
+    grid-template-columns: 1fr;
+  }
+  .saas .sx-story-copy {
+    padding: 42px 28px;
+  }
+  .saas .sx-story-copy blockquote {
+    font-size: 19px;
+  }
+  .saas .sx-story-results {
+    grid-template-columns: repeat(3, 1fr);
+    padding: 22px 25px;
+    border-left: 0;
+    border-top: 1px solid #ffffff15;
+  }
+  .saas .sx-story-results div {
+    border-bottom: 0;
+    border-right: 1px solid #ffffff17;
+    padding: 8px 13px;
+  }
+  .saas .sx-story-results div:last-child {
+    border-right: 0;
+  }
+  .saas .sx-story-results strong {
+    font-size: 23px;
+  }
+  .saas .sx-pricing-grid {
+    grid-template-columns: 1fr;
+  }
+  .saas .sx-faq-grid {
+    grid-template-columns: 1fr;
+    gap: 45px;
+  }
+  .saas .sx-cta-section {
+    padding-bottom: 50px;
+  }
+  .saas .sx-cta-card {
+    padding: 58px 22px;
+  }
+  .saas .sx-cta-card h2 {
+    font-size: 37px;
+  }
+  .saas .sx-cta-actions {
+    flex-direction: column;
+  }
+  .saas .sx-footer-main {
+    grid-template-columns: 1fr;
+    gap: 45px;
+  }
+  .saas .sx-footer-bottom {
+    gap: 20px;
+    line-height: 1.5;
+  }
+}
+
+@media (max-width: 430px) {
+  .saas .sx-trust-items {
+    grid-template-columns: 1fr;
+  }
+  .saas .sx-floating-card {
+    transform: scale(0.74);
+  }
+  .saas .sx-attendance-card {
+    left: -32px;
+  }
+  .saas .sx-payment-card {
+    right: -34px;
+  }
+  .saas .sx-mini-stamp {
+    transform: scale(0.8);
+    transform-origin: top right;
+  }
+  .saas .sx-dashboard {
+    grid-template-columns: 64px 1fr;
+  }
+  .saas .sx-dash-top h3 {
+    font-size: 13px;
+  }
+  .saas .sx-stat-grid {
+    grid-template-columns: repeat(3, 100px);
+    overflow: hidden;
+  }
+  .saas .sx-dash-lower {
+    margin-top: 6px;
+  }
+  .saas .sx-story-results {
+    grid-template-columns: 1fr;
+    padding: 18px 28px;
+  }
+  .saas .sx-story-results div {
+    border-right: 0;
+    border-bottom: 1px solid #ffffff17;
+  }
+  .saas .sx-footer-links {
+    gap: 15px;
+  }
+  .saas .sx-footer-bottom {
+    flex-direction: column;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .saas {
+    scroll-behavior: auto;
+  }
+  .saas, .saas *,
+.saas *::before,
+.saas *::after {
+    transition-duration: 0.01ms !important;
+  }
+}
+.saas .sx-pricing-note { margin: 22px auto 0; max-width: 640px; color: var(--muted); font-size: 14px; text-align: center; }
