@@ -10,3 +10,6 @@ dist/
 *.log
 .vscode/
 /design-ref/
+/frontend/test-results/
+/frontend/playwright-report/
+/.e2e-storage/

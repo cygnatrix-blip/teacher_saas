@@ -821,6 +821,7 @@ function ImageText({ p, c }: { p: SectionPropsMap["imageText"]; c: Ctx }) {
 
 function Gallery({ p, c }: { p: SectionPropsMap["gallery"]; c: Ctx }) {
   const imgs = (p.images ?? []).filter((x) => x.url)
+  if (!imgs.length && c.mode === "live") return null // nothing to show visitors yet
   return (
     <section className="academy-section site-gallery">
       <div className="academy-container">

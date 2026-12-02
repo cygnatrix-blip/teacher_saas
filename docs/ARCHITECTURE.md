@@ -399,6 +399,34 @@ The console has these pages: Teachers, Approvals, **Domains**, **File storage**,
 - **File storage** shows server and Drive usage per institute, with the consent-gated copy removal and restore.
 - **Not real yet:** subscription renewal dates and "paid" are browser-only placeholders until platform billing exists, and the Settings page says so instead of showing switches that don't work.
 
+## 10b. Institute websites: the drag-and-drop builder
+
+An institute's public site (`/<slug>`, or its own domain at `/`) is a **document**, not code: `site_doc` (see [backend/src/lib/site-doc.ts](../backend/src/lib/site-doc.ts) and [frontend/src/site/types.ts](../frontend/src/site/types.ts)).
+
+```
+theme         colours (main, dark, accent, background, button + text), fonts, corners, logo, favicon
+announcement  thin bar above the header
+header        student login link, header button
+menu[]        links, one level of drop-down children
+footer        about text, link columns, contact details, social links
+pages[]       home ("" address) + custom pages (/about-us); each = ordered sections[]
+```
+
+- **13 section types:** hero, exams strip, programmes, live batches, why us, results, teachers, testimonial + FAQ, call to action, text, image + text, gallery, contact + enquiry form.
+- **Safety:** everything is plain text and rendered as text, never HTML. `*word*` colours a word. The server checks every field, including links (https, mailto, tel or relative), image addresses (https, our uploads, or `/images/…`), colours, fonts, icons, reserved page addresses and size limits.
+- **Storage and publishing:** `tenants.site_draft_json` is autosaved by the editor (`PUT /admin/site/draft`). `POST /admin/site/publish` copies it to `site_json`, which is what visitors get from `GET /public/site` as `doc`. The theme's main colour and logo also become the institute's brand colour and logo for the portals. If an institute has no document yet, the frontend shows `defaultSiteDoc()`, built from its details.
+- **Rendering:** `frontend/src/site/render.tsx` (`SiteView`) renders a document. Styles are `site.css`, ported from the Classora design, plus `site-extra.css`. Breakpoints are **container queries** on the site itself, so the editor's phone and tablet previews match a real phone exactly. Theme values arrive as CSS variables (`--site-primary`…).
+- **Editor:** `frontend/src/site/editor.tsx` (`WebsiteBuilder`, Admin → Website, owner only).
+  - Left side: Sections, Pages, Menu, Theme, and Header & footer, with drag-to-reorder via dnd-kit (mouse, touch, or keyboard: Space, then arrows).
+  - Centre: a live preview.
+  - Right side: the selected section's fields, defined in `inspector.tsx` and drawn by `fields.tsx`.
+  - Undo/redo, a draft autosaved every second, then Publish or Discard.
+  - To add a section type, update in this order: backend `sectionProps`, frontend `types.ts`, `SECTION_CATALOG` + `sectionDefaults` (defaults.ts), `SECTION_FIELDS` (inspector.tsx), and a renderer in render.tsx. Then add it to the "every section type" unit test.
+- **Enquiries:**
+  - The enquiry pop-up and the contact section post to `POST /public/enquiries`, with no account needed. Protection: a honeypot field and 5 per 10 minutes per visitor.
+  - The team works them in Admin → Enquiries (`enquiries` table; statuses `new`, `contacted`, `closed`, plus a note).
+  - The institute is emailed through its **own** SMTP when that is set up.
+
 ## 11. Frontend
 
 - **Routing:** [routes.tsx](../frontend/src/app/routes.tsx). Static top-level paths (`/login`, `/platform`, `/teacher-signup`) win over `/:slug`, and the backend reserves those words as slugs ([lib/slug.ts](../backend/src/lib/slug.ts)).
@@ -462,6 +490,14 @@ npm run dev                     # Vite proxies /api to :4000; open http://localh
 
 Integration tests create their own random tenants, so they never need a reset and can run against a shared test DB. Helpers are in [tests/helpers.ts](../backend/tests/helpers.ts): `createTenant`, `createUser`, `addMember`, `createBatch`, `enroll`, `tokenFor`, `auth(token, host)`.
 
+**Frontend** (`cd frontend`):
+
+| Command | What it runs | Needs |
+|---|---|---|
+| `npm test` | Vitest + Testing Library (jsdom): `src/**/*.test.tsx` (website renderer, editor fields) | nothing |
+| `npm run test:e2e` | Playwright browser tests in `e2e/*.spec.ts`: landing page, institute site, enquiry → inbox, building and publishing a website, student portal, teacher and super admin consoles, no sideways scrolling on phones | `npm run build` at the repo root first; MySQL. Each run **re-seeds** `classora_e2e` (`E2E_DATABASE_URL`, must contain "e2e"). Uses installed Edge, or `E2E_BROWSER_CHANNEL=chromium` |
+| `node e2e/audit-responsive.mjs [url] [shotsDir]` | every page of every role at 360/390/768/1024/1440 px; lists pages that scroll sideways and the elements causing it | a running server with the demo data |
+
 **Every behaviour change needs a test.** For anything tenant-scoped, include a test that shows another tenant cannot read or change it.
 
 ---
@@ -487,3 +523,6 @@ Integration tests create their own random tenants, so they never need a reset an
 - Prisma `Decimal` serialises to a **string** in JSON. Convert it with `Number()` in presenters (the exams module does).
 - The tenant cache lives for 5 minutes. After changing a tenant's slug, status, plan or domains, call `refreshTenantCache(tenantId)`.
 - `npm run db:seed` **deletes everything**. It refuses to run when `NODE_ENV=production`.
+- **Windows:** run the frontend's Vitest from a terminal whose path starts with an upper-case drive letter (`D:\Projects\…`). Some shells report `d:\…`, Vitest then loads twice and every file fails with "Cannot read properties of undefined (reading 'config')".
+- **Icons:** `Icon name="…"` only knows the icons listed in `frontend/src/app/icons.ts`, so the whole icon set isn't bundled. After using a new icon, run `npm run icons`; unknown names show a circle.
+- **Parents** were removed (Dec 2026, migration `20261204000000_remove_parents`). There is no parent role, portal or sign-up.

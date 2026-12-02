@@ -2,7 +2,7 @@
  * Form building blocks for the website editor: fields described by a small spec,
  * drag-to-reorder lists (mouse, touch and keyboard), a link picker and image upload.
  */
-import { useEffect, useState, type ReactNode } from "react"
+import { useEffect, useId, useState, type ReactNode } from "react"
 import {
   DndContext,
   KeyboardSensor,
@@ -89,19 +89,21 @@ export function TextInput({ label, value, onChange, max = 200, placeholder, hint
   label: string; value?: string; onChange: (v: string) => void; max?: number; placeholder?: string; hint?: ReactNode; multiline?: boolean; rows?: number
 }) {
   const v = value ?? ""
+  const id = useId()
+  const hintId = hint ? `${id}-hint` : undefined
   return (
-    <label className="bf-field">
-      <span className="bf-label">
+    <div className="bf-field">
+      <label className="bf-label" htmlFor={id}>
         {label}
-        {v.length > max * 0.8 && <small className="bf-count">{v.length}/{max}</small>}
-      </span>
+        {v.length > max * 0.8 && <small className="bf-count" aria-hidden="true">{v.length}/{max}</small>}
+      </label>
       {multiline ? (
-        <textarea rows={rows} maxLength={max} placeholder={placeholder} value={v} onChange={(e) => onChange(e.target.value)} />
+        <textarea id={id} rows={rows} maxLength={max} placeholder={placeholder} value={v} aria-describedby={hintId} onChange={(e) => onChange(e.target.value)} />
       ) : (
-        <input maxLength={max} placeholder={placeholder} value={v} onChange={(e) => onChange(e.target.value)} />
+        <input id={id} maxLength={max} placeholder={placeholder} value={v} aria-describedby={hintId} onChange={(e) => onChange(e.target.value)} />
       )}
-      {hint && <small className="bf-hint">{hint}</small>}
-    </label>
+      {hint && <small id={hintId} className="bf-hint">{hint}</small>}
+    </div>
   )
 }
 

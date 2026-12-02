@@ -534,7 +534,7 @@ function PagesPanel({ doc, set, current, onOpen }: { doc: SiteDoc; set: SetDoc; 
                   label="Page name"
                   max={80}
                   value={p.title}
-                  onChange={(title) => set((d) => ({ ...d, pages: d.pages.map((x) => (x.id === p.id ? { ...x, title } : x)) }), `pt:${p.id}`)}
+                  onChange={(title) => set((d) => renamePage(d, p.id, title), `pt:${p.id}`)}
                 />
                 {p.slug !== "" && (
                   <TextInput
@@ -563,6 +563,18 @@ function PagesPanel({ doc, set, current, onOpen }: { doc: SiteDoc; set: SetDoc; 
       </button>
     </>
   )
+}
+
+/** Rename a page; menu links that still use its old name follow along. */
+function renamePage(d: SiteDoc, id: string, title: string): SiteDoc {
+  const old = d.pages.find((p) => p.id === id)?.title
+  const follow = (m: MenuItem): MenuItem => (m.link.kind === "page" && m.link.pageId === id && m.label === old ? { ...m, label: title.slice(0, 40) } : m)
+  return {
+    ...d,
+    pages: d.pages.map((x) => (x.id === id ? { ...x, title } : x)),
+    menu: d.menu.map((m) => ({ ...follow(m), children: m.children?.map(follow) })),
+    footer: { ...d.footer, columns: d.footer.columns.map((c) => ({ ...c, links: c.links.map(follow) })) },
+  }
 }
 
 /** Delete a page and every menu/footer link that pointed to it or its sections. */
