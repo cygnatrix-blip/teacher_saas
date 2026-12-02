@@ -1,4 +1,4 @@
-import { useEffect } from "react"
+import { useEffect, type ComponentType } from "react"
 import { Navigate, createBrowserRouter, type RouteObject } from "react-router"
 import { APP_URL } from "./api"
 import { DomainTenantContext } from "./tenant-router"
@@ -17,45 +17,23 @@ import {
   JoinPage,
   NotFound,
 } from "./pages-public"
-import {
-  AttendancePage,
-  FeesPage,
-  MaterialsPage,
-  NoticesPage,
-  ProfilePage,
-  StudentDashboard,
-  TeachersPage,
-  TestsPage,
-} from "./pages-app"
-import {
-  AdminAttendance,
-  AdminBatches,
-  AdminDashboard,
-  AdminFees,
-  AdminMaterials,
-  AdminNotices,
-  AdminSettings,
-  AdminStudents,
-  AdminTests,
-  BatchDetail,
-  StudentProfileAdmin,
-} from "./pages-admin"
-import {
-  PlatformActivity,
-  PlatformApprovals,
-  PlatformPlans,
-  PlatformSettings,
-  PlatformSubscriptions,
-  PlatformTeachers,
-} from "./pages-platform"
-import { TeacherSignupPage } from "./pages-saas"
 import { ClassoraLanding } from "./pages-landing"
-import { PlatformDomains, PlatformIntegrations, PlatformStorage } from "./pages-platform-ops"
-import { AdminExamDetail, AdminExams, AdminQuestionBank, ExamResultPage, ExamTakePage, ExamsPage } from "./pages-exams"
-import { AdminTeam } from "./pages-team"
 import { InstituteChrome, InstituteSite } from "../site/live"
-import { WebsiteBuilder } from "../site/editor"
-import { AdminEnquiries } from "./pages-enquiries"
+
+// Each area loads when first opened, so the public site and sign-in stay small.
+const studentArea = () => import("./pages-app")
+const adminArea = () => import("./pages-admin")
+const platformArea = () => import("./pages-platform")
+const platformOps = () => import("./pages-platform-ops")
+const examsArea = () => import("./pages-exams")
+const teamArea = () => import("./pages-team")
+const siteEditor = () => import("../site/editor")
+const enquiriesArea = () => import("./pages-enquiries")
+const saasArea = () => import("./pages-saas")
+type Loader = () => Promise<Record<string, unknown>>
+const lazyPage = (load: Loader, name: string) => ({
+  lazy: async () => ({ Component: (await load())[name] as ComponentType }),
+})
 
 /**
  * URL map
@@ -78,7 +56,7 @@ export const createMainRouter = () =>
     ErrorBoundary: RouteError,
     children: [
       { index: true, Component: ClassoraLanding },
-      { path: "teacher-signup", Component: TeacherSignupPage },
+      { path: "teacher-signup", ...lazyPage(saasArea, "TeacherSignupPage") },
       // Owners, teachers and staff sign in at /platform/login; students use their institute's page.
       { path: "login", element: <Navigate replace to="/platform/login" /> },
       { path: "signup", element: <Navigate replace to="/login" /> },
@@ -91,15 +69,15 @@ export const createMainRouter = () =>
             Component: PlatformLayout,
             children: [
               { index: true, element: <Navigate replace to="/platform/teachers" /> },
-              { path: "teachers", Component: PlatformTeachers },
-              { path: "approvals", Component: PlatformApprovals },
-              { path: "domains", Component: PlatformDomains },
-              { path: "storage", Component: PlatformStorage },
-              { path: "integrations", Component: PlatformIntegrations },
-              { path: "subscriptions", Component: PlatformSubscriptions },
-              { path: "plans", Component: PlatformPlans },
-              { path: "activity", Component: PlatformActivity },
-              { path: "settings", Component: PlatformSettings },
+              { path: "teachers", ...lazyPage(platformArea, "PlatformTeachers") },
+              { path: "approvals", ...lazyPage(platformArea, "PlatformApprovals") },
+              { path: "domains", ...lazyPage(platformOps, "PlatformDomains") },
+              { path: "storage", ...lazyPage(platformOps, "PlatformStorage") },
+              { path: "integrations", ...lazyPage(platformOps, "PlatformIntegrations") },
+              { path: "subscriptions", ...lazyPage(platformArea, "PlatformSubscriptions") },
+              { path: "plans", ...lazyPage(platformArea, "PlatformPlans") },
+              { path: "activity", ...lazyPage(platformArea, "PlatformActivity") },
+              { path: "settings", ...lazyPage(platformArea, "PlatformSettings") },
             ],
           },
         ],
@@ -161,16 +139,16 @@ function tenantPages(): RouteObject[] {
                 path: "app",
                 Component: AppLayout,
                 children: [
-                  { index: true, Component: StudentDashboard },
-                  { path: "teachers", Component: TeachersPage },
-                  { path: "attendance", Component: AttendancePage },
-                  { path: "fees", Component: FeesPage },
-                  { path: "tests", Component: TestsPage },
-                  { path: "exams", Component: ExamsPage },
-                  { path: "exams/:id/result", Component: ExamResultPage },
-                  { path: "materials", Component: MaterialsPage },
-                  { path: "notices", Component: NoticesPage },
-                  { path: "profile", Component: ProfilePage },
+                  { index: true, ...lazyPage(studentArea, "StudentDashboard") },
+                  { path: "teachers", ...lazyPage(studentArea, "TeachersPage") },
+                  { path: "attendance", ...lazyPage(studentArea, "AttendancePage") },
+                  { path: "fees", ...lazyPage(studentArea, "FeesPage") },
+                  { path: "tests", ...lazyPage(studentArea, "TestsPage") },
+                  { path: "exams", ...lazyPage(examsArea, "ExamsPage") },
+                  { path: "exams/:id/result", ...lazyPage(examsArea, "ExamResultPage") },
+                  { path: "materials", ...lazyPage(studentArea, "MaterialsPage") },
+                  { path: "notices", ...lazyPage(studentArea, "NoticesPage") },
+                  { path: "profile", ...lazyPage(studentArea, "ProfilePage") },
                 ],
               },
             ],
@@ -178,7 +156,7 @@ function tenantPages(): RouteObject[] {
           // Taking an exam: full screen, without the portal sidebar.
           {
             element: <RequireRole roles={["student"]} />,
-            children: [{ path: "app/exams/:id/take", Component: ExamTakePage }],
+            children: [{ path: "app/exams/:id/take", ...lazyPage(examsArea, "ExamTakePage") }],
           },
           {
             element: <RequireRole roles={["teacher"]} />,
@@ -187,23 +165,23 @@ function tenantPages(): RouteObject[] {
                 path: "admin",
                 Component: AdminLayout,
                 children: [
-                  { index: true, Component: AdminDashboard },
-                  { path: "students", Component: AdminStudents },
-                  { path: "students/:id", Component: StudentProfileAdmin },
-                  { path: "batches", Component: AdminBatches },
-                  { path: "batches/:id", Component: BatchDetail },
-                  { path: "attendance", Component: AdminAttendance },
-                  { path: "fees", Component: AdminFees },
-                  { path: "tests", Component: AdminTests },
-                  { path: "exams", Component: AdminExams },
-                  { path: "exams/:id", Component: AdminExamDetail },
-                  { path: "question-bank", Component: AdminQuestionBank },
-                  { path: "team", Component: AdminTeam },
-                  { path: "materials", Component: AdminMaterials },
-                  { path: "notices", Component: AdminNotices },
-                  { path: "website", Component: WebsiteBuilder },
-                  { path: "enquiries", Component: AdminEnquiries },
-                  { path: "settings", Component: AdminSettings },
+                  { index: true, ...lazyPage(adminArea, "AdminDashboard") },
+                  { path: "students", ...lazyPage(adminArea, "AdminStudents") },
+                  { path: "students/:id", ...lazyPage(adminArea, "StudentProfileAdmin") },
+                  { path: "batches", ...lazyPage(adminArea, "AdminBatches") },
+                  { path: "batches/:id", ...lazyPage(adminArea, "BatchDetail") },
+                  { path: "attendance", ...lazyPage(adminArea, "AdminAttendance") },
+                  { path: "fees", ...lazyPage(adminArea, "AdminFees") },
+                  { path: "tests", ...lazyPage(adminArea, "AdminTests") },
+                  { path: "exams", ...lazyPage(examsArea, "AdminExams") },
+                  { path: "exams/:id", ...lazyPage(examsArea, "AdminExamDetail") },
+                  { path: "question-bank", ...lazyPage(examsArea, "AdminQuestionBank") },
+                  { path: "team", ...lazyPage(teamArea, "AdminTeam") },
+                  { path: "materials", ...lazyPage(adminArea, "AdminMaterials") },
+                  { path: "notices", ...lazyPage(adminArea, "AdminNotices") },
+                  { path: "website", ...lazyPage(siteEditor, "WebsiteBuilder") },
+                  { path: "enquiries", ...lazyPage(enquiriesArea, "AdminEnquiries") },
+                  { path: "settings", ...lazyPage(adminArea, "AdminSettings") },
                 ],
               },
             ],

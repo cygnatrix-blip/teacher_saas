@@ -8,7 +8,7 @@ import {
 } from "react"
 import { Outlet, useLocation, useRouteError } from "react-router"
 import { Link, Navigate, NavLink, useNavigate, useTenantSlug } from "./tenant-router"
-import * as Icons from "lucide-react"
+import * as Icons from "./icons"
 import { setPlatformErrorReporter, usePlatform } from "./platform-store"
 import { api, auth, hasSession, onAuthChange } from "./api"
 import { adminNav, adminNavAccess, appNav, classoraBrand, type Permission, type Tenant } from "./data"

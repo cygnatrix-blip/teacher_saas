@@ -141,3 +141,19 @@
 .enquiry-note { display: flex; gap: 8px; }
 .enquiry-note label { flex: 1; }
 .enquiry-note input { width: 100%; }
+
+/* Responsive fixes found by e2e/audit-responsive.mjs */
+.attendance-toggle button { min-width: 0; }
+@media (max-width: 480px) {
+  .attendance-toggle { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+  .attendance-toggle button { flex-direction: column; gap: 2px; padding: 7px 2px; }
+}
+.bank-filters { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+.bank-filters > * { min-width: 0; }
+.bank-filters input { grid-column: auto; }
+@media (max-width: 560px) {
+  .bank-filters { grid-template-columns: 1fr 1fr; }
+  .bank-filters input { grid-column: 1 / -1; }
+}
+/* The Classora wordmark sits on the dark sidebars. */
+.admin-sidebar .logo, .platform-sidebar .logo, .admin-sidebar .logo-dark { color: #fff; }
