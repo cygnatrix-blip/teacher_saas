@@ -51,6 +51,8 @@ enum DomainStatus {
 enum MembershipRole {
   teacher
   student
+  /// Not used since Dec 2026 (parents were removed). Kept so existing rows stay valid.
+  parent
   staff
 }
 

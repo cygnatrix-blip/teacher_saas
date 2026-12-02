@@ -22,6 +22,8 @@ const fromApiPlan: Record<ApiPlan, PlanName> = { free: "Trial", pro: "Pro", prem
 
 /** Monthly price in rupees, refreshed from GET /platform/plans. */
 export const planPrices: Record<PlanName, number> = { Trial: 0, Starter: 399, Pro: 999, Institute: 2499 }
+/** Plan names as the super admin set them (Plans & pricing). */
+export const planLabels: Record<PlanName, string> = { Trial: "Trial", Starter: "Pro", Pro: "Pro", Institute: "Institute" }
 
 export interface TeacherAccount {
   id: string
@@ -247,7 +249,11 @@ export function refreshPlatform(): Promise<void> {
         api<{ items: { code: ApiPlan; pricePaise: number }[] }>("GET", "/platform/plans"),
         auth.me(),
       ])
-      for (const p of plans.items) {
+      for (const p of plans.items as { code: ApiPlan; pricePaise: number; name?: string }[]) {
+        const label = p.name || fromApiPlan[p.code]
+        if (p.code === "free") planLabels.Trial = label
+        if (p.code === "pro") planLabels.Pro = planLabels.Starter = label
+        if (p.code === "premium") planLabels.Institute = label
         const rupees = Math.round(p.pricePaise / 100)
         if (p.code === "free") planPrices.Trial = rupees
         if (p.code === "pro") planPrices.Pro = planPrices.Starter = rupees

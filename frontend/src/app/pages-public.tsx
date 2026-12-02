@@ -122,6 +122,8 @@ function useEnterTenant() {
     if (!m || m.status === "left") return { outcome: "none", name }
     if (m.status === "blocked") return { outcome: "blocked", name }
     if (m.status === "pending") return { outcome: "pending", name }
+    // Old parent accounts (parents were removed): no portal to open.
+    if ((m.role as string) === "parent") return { outcome: "none", name }
     const role: Role = m.role === "teacher" || m.role === "staff" ? "teacher" : m.role
     login(role, name, slug)
     toast(`Welcome, ${name.split(" ")[0] || "back"}!`)

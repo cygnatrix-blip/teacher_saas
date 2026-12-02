@@ -7,7 +7,9 @@ import {
   extendSubscription,
   formatDate,
   markPaid,
+  planLabels,
   planPrices,
+  refreshPlatform,
   rejectTeacher,
   setTeacherDomains,
   deleteInstitute,
@@ -24,7 +26,7 @@ import {
   type TeacherAccount,
   type TeacherStatus,
 } from "./platform-store"
-import { APP_HOST, displayUrl, errorMessage, siteUrl } from "./api"
+import { APP_HOST, api, displayUrl, errorMessage, siteUrl } from "./api"
 import {
   Avatar,
   Badge,
@@ -209,7 +211,7 @@ export function PlatformTeachers() {
                       : <a href={siteUrl(item.subdomain)} target="_blank" rel="noreferrer">{displayUrl(siteUrl(item.subdomain))}</a>}
                 </span>
                 <Badge tone={item.plan === "Pro" ? "brand" : "neutral"}>
-                  {item.plan}
+                  {planLabels[item.plan]}
                 </Badge>
                 <span>{item.students}</span>
                 <Badge tone={statusTone[item.status]}>{item.status}</Badge>
@@ -355,13 +357,13 @@ function TeacherDrawer({ id, onClose }: DrawerProps) {
                     <small>Plan</small>
                     <select
                       value={teacher.plan}
-                      onChange={(event) => {
-                        setTeacherPlan(id, event.target.value as PlanName)
-                        toast(`Plan changed to ${event.target.value}`)
+                      onChange={async (event) => {
+                        const next = event.target.value as PlanName
+                        if (await setTeacherPlan(id, next)) toast(`Plan changed to ${planLabels[next]}`)
                       }}
                     >
                       {plans.map((plan) => (
-                        <option key={plan}>{plan}</option>
+                        <option key={plan} value={plan}>{planLabels[plan]}</option>
                       ))}
                     </select>
                   </span>
@@ -729,13 +731,13 @@ export function PlatformSubscriptions() {
                 </span>
                 <select
                   value={item.plan}
-                  onChange={(event) => {
-                    setTeacherPlan(item.id, event.target.value as PlanName)
-                    toast(`${item.name} moved to ${event.target.value}`)
+                  onChange={async (event) => {
+                    const next = event.target.value as PlanName
+                    if (await setTeacherPlan(item.id, next)) toast(`${item.name} moved to ${planLabels[next]}`)
                   }}
                 >
                   {plans.map((plan) => (
-                    <option key={plan}>{plan}</option>
+                    <option key={plan} value={plan}>{planLabels[plan]}</option>
                   ))}
                 </select>
                 <span>
@@ -1033,83 +1035,191 @@ export function PlatformSettings() {
   )
 }
 
+interface ApiPlanRow {
+  code: "free" | "pro" | "premium"
+  name: string
+  pricePaise: number
+  maxStudents: number | null
+  maxBatches: number | null
+  customDomain: boolean
+  whatsappReminders: boolean
+  onlinePayments: boolean
+  isActive: boolean
+}
+const PLAN_ROLE: Record<ApiPlanRow["code"], string> = {
+  free: "Starting plan (trial)",
+  pro: "Middle plan",
+  premium: "Top plan",
+}
+
+/** Super admin: the three plans' names, prices and limits. Saved to platform_plans; limits apply at once. */
 export function PlatformPlans() {
+  const { toast } = useApp()
+  const { teachers } = usePlatform()
+  const [plans, setPlans] = useState<ApiPlanRow[] | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [editing, setEditing] = useState<ApiPlanRow | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [formError, setFormError] = useState<string | null>(null)
+
+  const load = () =>
+    api<{ items: ApiPlanRow[] }>("GET", "/platform/plans")
+      .then((r) => {
+        setPlans(r.items)
+        setError(null)
+      })
+      .catch((e) => setError(errorMessage(e)))
+  useEffect(() => {
+    void load()
+  }, [])
+
+  const inUse = (code: ApiPlanRow["code"]) =>
+    teachers.filter((t) => t.status !== "pending" && t.status !== "rejected" && (code === "free" ? t.plan === "Trial" : code === "pro" ? t.plan === "Pro" || t.plan === "Starter" : t.plan === "Institute")).length
+
+  const save = async (e: FormEvent) => {
+    e.preventDefault()
+    if (!plans || !editing) return
+    setSaving(true)
+    setFormError(null)
+    try {
+      const next = plans.map((p) => (p.code === editing.code ? editing : p))
+      const r = await api<{ items: ApiPlanRow[] }>("PUT", "/platform/plans", { plans: next })
+      setPlans(r.items)
+      setEditing(null)
+      await refreshPlatform()
+      toast(`${editing.name} saved`)
+    } catch (x) {
+      setFormError(errorMessage(x))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const limit = (n: number | null, what: string) => (n == null ? `Unlimited ${what}` : `Up to ${n.toLocaleString("en-IN")} ${what}`)
+  const set = <K extends keyof ApiPlanRow>(k: K, v: ApiPlanRow[K]) => editing && setEditing({ ...editing, [k]: v })
+  const numOrNull = (v: string) => (v.trim() === "" ? null : Math.max(1, Math.floor(Number(v)) || 1))
+
   return (
     <>
       <PageHeader
         eyebrow="Subscriptions"
         title="Plans & pricing"
-        description="Manage plans available to teacher workspaces."
-        action={<Button icon="Plus">Create plan</Button>}
+        description="Names, monthly prices and limits of the three plans. Limits apply to every institute on the plan straight away."
       />
+      {error && <EmptyState icon="TriangleAlert" title="Couldn’t load plans" text={error} />}
+      {!plans && !error && <p className="loading-line">Loading…</p>}
       <div className="platform-plan-grid">
-        <div className="panel">
-          <Badge>STARTER</Badge>
-          <h2>
-            ₹399 <small>/month</small>
-          </h2>
-          <p>For independent tutors getting started.</p>
-          <ul>
-            <li>
-              <Icon name="Check" />
-              Up to 75 students
-            </li>
-            <li>
-              <Icon name="Check" />
-              Public teacher website
-            </li>
-            <li>
-              <Icon name="Check" />
-              Attendance and fees
-            </li>
-          </ul>
-          <Button variant="secondary">Edit plan</Button>
-        </div>
-        <div className="panel featured">
-          <Badge tone="brand">MOST POPULAR</Badge>
-          <h2>
-            ₹999 <small>/month</small>
-          </h2>
-          <p>For growing coaching businesses.</p>
-          <ul>
-            <li>
-              <Icon name="Check" />
-              Up to 300 students
-            </li>
-            <li>
-              <Icon name="Check" />
-              Custom domain & branding
-            </li>
-            <li>
-              <Icon name="Check" />
-              WhatsApp reminders
-            </li>
-          </ul>
-          <Button>Edit plan</Button>
-        </div>
-        <div className="panel">
-          <Badge>INSTITUTE</Badge>
-          <h2>
-            ₹2,499 <small>/month</small>
-          </h2>
-          <p>For multi-teacher institutes.</p>
-          <ul>
-            <li>
-              <Icon name="Check" />
-              Unlimited students
-            </li>
-            <li>
-              <Icon name="Check" />
-              Multiple staff accounts
-            </li>
-            <li>
-              <Icon name="Check" />
-              Priority support
-            </li>
-          </ul>
-          <Button variant="secondary">Edit plan</Button>
-        </div>
+        {(plans ?? []).map((p) => (
+          <div key={p.code} className={`panel${p.code === "pro" ? " featured" : ""}`}>
+            <Badge tone={p.isActive ? (p.code === "pro" ? "brand" : "neutral") : "warning"}>
+              {p.isActive ? PLAN_ROLE[p.code].toUpperCase() : "HIDDEN FROM NEW SIGN-UPS"}
+            </Badge>
+            <h2>
+              {p.name} · ₹{Math.round(p.pricePaise / 100).toLocaleString("en-IN")} <small>/month</small>
+            </h2>
+            <p>
+              {inUse(p.code)} institute{inUse(p.code) === 1 ? "" : "s"} on this plan
+            </p>
+            <ul>
+              <li>
+                <Icon name="Check" />
+                {limit(p.maxStudents, "active students")}
+              </li>
+              <li>
+                <Icon name="Check" />
+                {limit(p.maxBatches, "batches")}
+              </li>
+              <li>
+                <Icon name={p.customDomain ? "Check" : "X"} />
+                Custom domain {p.customDomain ? "included" : "not included"}
+              </li>
+              <li>
+                <Icon name={p.onlinePayments ? "Check" : "X"} />
+                Online fee payments {p.onlinePayments ? "included" : "not included"}
+              </li>
+              <li>
+                <Icon name={p.whatsappReminders ? "Check" : "X"} />
+                WhatsApp reminders {p.whatsappReminders ? "included" : "not included"}
+              </li>
+            </ul>
+            <Button variant={p.code === "pro" ? "primary" : "secondary"} icon="Pencil" onClick={() => { setFormError(null); setEditing({ ...p }) }}>
+              Edit plan
+            </Button>
+          </div>
+        ))}
       </div>
+      <p className="inline-note">
+        Classora has three plan levels. Rename them and change their prices and limits here. Move an institute to another plan under Subscriptions or Teachers.
+      </p>
+      {editing && (
+        <div className="drawer-backdrop" onClick={() => !saving && setEditing(null)}>
+          <form className="drawer" onClick={(e) => e.stopPropagation()} onSubmit={save} aria-labelledby="plan-edit-title">
+            <div className="drawer-head">
+              <div>
+                <h2 id="plan-edit-title">Edit {editing.name}</h2>
+                <p>{PLAN_ROLE[editing.code]}</p>
+              </div>
+              <button type="button" className="icon-button" aria-label="Close" onClick={() => setEditing(null)}>
+                <Icon name="X" />
+              </button>
+            </div>
+            <div className="drawer-body form-stack">
+              <label>
+                Plan name
+                <input required maxLength={60} value={editing.name} onChange={(e) => set("name", e.target.value)} />
+              </label>
+              <label>
+                Price per month (₹)
+                <input
+                  required
+                  type="number"
+                  min={0}
+                  step={1}
+                  inputMode="numeric"
+                  value={Math.round(editing.pricePaise / 100)}
+                  onChange={(e) => set("pricePaise", Math.max(0, Math.round(Number(e.target.value) || 0)) * 100)}
+                />
+              </label>
+              <label>
+                Most active students (empty = unlimited)
+                <input type="number" min={1} inputMode="numeric" value={editing.maxStudents ?? ""} onChange={(e) => set("maxStudents", numOrNull(e.target.value))} />
+              </label>
+              <label>
+                Most batches (empty = unlimited)
+                <input type="number" min={1} inputMode="numeric" value={editing.maxBatches ?? ""} onChange={(e) => set("maxBatches", numOrNull(e.target.value))} />
+              </label>
+              <label className="check-row">
+                <input type="checkbox" checked={editing.customDomain} onChange={(e) => set("customDomain", e.target.checked)} />
+                Custom domain (their own web address)
+              </label>
+              <label className="check-row">
+                <input type="checkbox" checked={editing.onlinePayments} onChange={(e) => set("onlinePayments", e.target.checked)} />
+                Online fee payments (Razorpay / Cashfree)
+              </label>
+              <label className="check-row">
+                <input type="checkbox" checked={editing.whatsappReminders} onChange={(e) => set("whatsappReminders", e.target.checked)} />
+                WhatsApp fee reminders
+              </label>
+              <label className="check-row">
+                <input type="checkbox" checked={editing.isActive} onChange={(e) => set("isActive", e.target.checked)} />
+                Offered to new institutes
+              </label>
+              <p className="inline-note">
+                Lowering a limit never removes anything: institutes already above it keep what they have but can’t add more.
+              </p>
+              {formError && <small className="field-error">{formError}</small>}
+            </div>
+            <div className="drawer-actions">
+              <Button variant="ghost" onClick={() => setEditing(null)}>
+                Cancel
+              </Button>
+              <Button type="submit" disabled={saving}>
+                {saving ? "Saving…" : "Save plan"}
+              </Button>
+            </div>
+          </form>
+        </div>
+      )}
     </>
   )
 }

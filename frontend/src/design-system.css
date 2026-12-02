@@ -157,3 +157,4 @@
 }
 /* The Classora wordmark sits on the dark sidebars. */
 .admin-sidebar .logo, .platform-sidebar .logo, .admin-sidebar .logo-dark { color: #fff; }
+.drawer > .drawer-actions { margin-top: auto; padding: 0 24px 24px; justify-content: flex-end; }

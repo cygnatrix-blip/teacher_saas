@@ -95,4 +95,23 @@ describe('super admin permanently deletes an institute', () => {
     expect(log).toMatchObject({ tenantId: null, before: { slug: T.slug } });
     expect((await del(T.tenant.id, T.slug)).statusCode).toBe(404);
   });
+
+  it('also clears old parent links (kept from before parents were removed)', async () => {
+    // Production databases still have this table; fresh test databases may not.
+    await prisma.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS guardianships (
+      id CHAR(36) NOT NULL PRIMARY KEY, parent_user_id CHAR(36) NOT NULL, student_user_id CHAR(36) NOT NULL,
+      created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3), updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+      CONSTRAINT guardianships_parent_user_id_fkey FOREIGN KEY (parent_user_id) REFERENCES users(id),
+      CONSTRAINT guardianships_student_user_id_fkey FOREIGN KEY (student_user_id) REFERENCES users(id))`);
+    const T = await createTenant('pro');
+    const kid = await createUser('Kid');
+    const parent = await createUser('Old parent');
+    await addMember(T.tenant.id, kid.id);
+    await prisma.$executeRawUnsafe('INSERT INTO guardianships (id, parent_user_id, student_user_id) VALUES (UUID(), ?, ?)', parent.id, kid.id);
+    const r = await del(T.tenant.id, T.slug);
+    expect(r.statusCode, r.body).toBe(200);
+    const left = await prisma.$queryRawUnsafe<{ n: bigint }[]>('SELECT COUNT(*) AS n FROM guardianships WHERE student_user_id = ?', kid.id);
+    expect(Number(left[0].n)).toBe(0);
+    expect(await prisma.user.count({ where: { id: kid.id } })).toBe(0);
+  });
 });

@@ -18,6 +18,7 @@
  *
  * DELIBERATE cross-tenant code: it runs on the base client with explicit tenantId filters.
  */
+import { Prisma } from '@prisma/client';
 import { prisma } from '../lib/prisma';
 import { invalidateTenantCache } from '../plugins/tenant';
 import { deleteTenantFiles } from '../providers/storage';
@@ -98,6 +99,11 @@ export async function deleteTenantPermanently(tenantId: string, actor: { userId:
       if (removeUserIds.length) {
         const emails = removeUsers.map((u) => u.email).filter((e): e is string => Boolean(e));
         const phones = removeUsers.map((u) => u.phone).filter((p): p is string => Boolean(p));
+        // Old parent-student links (table kept from before parents were removed, if present).
+        const [legacy] = await tx.$queryRaw<{ n: bigint }[]>`SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'guardianships'`;
+        if (legacy && Number(legacy.n) > 0) {
+          await tx.$executeRaw`DELETE FROM guardianships WHERE parent_user_id IN (${Prisma.join(removeUserIds)}) OR student_user_id IN (${Prisma.join(removeUserIds)})`;
+        }
         await tx.refreshToken.deleteMany({ where: { userId: { in: removeUserIds } } });
         await tx.otpRequest.deleteMany({ where: { OR: [{ email: { in: emails } }, { phone: { in: phones } }] } });
         await tx.emailOutbox.deleteMany({ where: { toEmail: { in: emails }, tenantId: null } });
