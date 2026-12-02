@@ -144,13 +144,17 @@ model Tenant {
   kind        InstituteKind @default(individual)
 
   // Public site content
-  tagline      String? @db.VarChar(200)
-  bio          String? @db.Text
-  subject      String? @db.VarChar(160)
-  contactPhone String? @map("contact_phone") @db.VarChar(20)
-  contactEmail String? @map("contact_email") @db.VarChar(191)
-  address      String? @db.VarChar(300)
-  siteJson     Json?   @map("site_json") // testimonials, results, faq, socials …
+  tagline         String?   @db.VarChar(200)
+  bio             String?   @db.Text
+  subject         String?   @db.VarChar(160)
+  contactPhone    String?   @map("contact_phone") @db.VarChar(20)
+  contactEmail    String?   @map("contact_email") @db.VarChar(191)
+  address         String?   @db.VarChar(300)
+  /// Published website (builder document, see src/lib/site-doc.ts; older sites: free-form content)
+  siteJson        Json?     @map("site_json")
+  /// Website being edited in Admin → Website; copied to site_json on "Publish"
+  siteDraftJson   Json?     @map("site_draft_json")
+  sitePublishedAt DateTime? @map("site_published_at")
 
   // Onboarding / approval
   applicationJson  Json?     @map("application_json") // what the teacher submitted
@@ -164,6 +168,7 @@ model Tenant {
 
   owner            User                   @relation("TenantOwner", fields: [ownerUserId], references: [id])
   domains          TenantDomain[]
+  enquiries        Enquiry[]
   memberships      Membership[]
   batches          Batch[]
   batchStudents    BatchStudent[]
@@ -1168,4 +1173,33 @@ model UpiPaymentClaim {
   @@index([tenantId, status, createdAt])
   @@index([invoiceId])
   @@map("upi_payment_claims")
+}
+
+enum EnquiryStatus {
+  new
+  contacted
+  closed
+}
+
+/// "Book a free counselling session" / contact form on an institute's website.
+model Enquiry {
+  id           String        @id @default(uuid()) @db.Char(36)
+  tenantId     String        @map("tenant_id") @db.Char(36)
+  name         String        @db.VarChar(120)
+  phone        String        @db.VarChar(20)
+  email        String?       @db.VarChar(191)
+  studentClass String?       @map("student_class") @db.VarChar(60)
+  interest     String?       @db.VarChar(120)
+  message      String?       @db.VarChar(1000)
+  /// Website page the form was sent from
+  source       String?       @db.VarChar(120)
+  status       EnquiryStatus @default(new)
+  note         String?       @db.VarChar(500)
+  createdAt    DateTime      @default(now()) @map("created_at")
+  updatedAt    DateTime      @updatedAt @map("updated_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, status, createdAt])
+  @@map("enquiries")
 }

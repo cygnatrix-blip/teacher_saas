@@ -2,9 +2,24 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { parse } from '../../lib/validate';
 import { requireTenant } from '../../plugins/tenant';
+import { hitLimit } from '../../lib/cache';
+import { AppError } from '../../lib/errors';
+import { notify } from '../../services/notify.service';
 import { publicService } from './public.service';
 
 const idParams = z.object({ id: z.string().uuid() });
+const opt = (max: number) => z.string().trim().max(max).optional().transform((v) => v || null);
+const enquiryBody = z.object({
+  name: z.string().trim().min(2, 'Enter your name').max(120),
+  phone: z.string().trim().regex(/^\+?[0-9 ()-]{8,20}$/, 'Enter a valid mobile number'),
+  email: z.string().trim().toLowerCase().email().max(191).optional().or(z.literal('')).transform((v) => v || null),
+  studentClass: opt(60),
+  interest: opt(120),
+  message: opt(1000),
+  source: opt(120),
+  /** Honeypot: people never fill this hidden field, bots do. */
+  website: z.string().max(200).optional(),
+});
 
 const publicController = {
   site: (req: FastifyRequest) => publicService.site(req.tenant!, req.db!),
@@ -19,4 +34,17 @@ export async function publicRoutes(app: FastifyInstance) {
   });
   app.get('/site', publicController.site);
   app.get('/batches/:id', publicController.batch);
+
+  /** Website enquiry form ("Book a free counselling session"). No account needed. */
+  app.post('/enquiries', async (req, reply) => {
+    const b = parse(enquiryBody, req.body);
+    const tenantId = req.tenant!.id;
+    const { allowed, retryAfter } = await hitLimit(`enquiry:${tenantId}:${req.ip}`, 5, 600);
+    if (!allowed) throw new AppError(429, 'TOO_MANY_ENQUIRIES', `You already sent a few. Try again in ${Math.ceil(retryAfter / 60)} min.`);
+    if (b.website) return reply.status(201).send({ ok: true }); // bot: pretend it worked
+    const { website: _hp, ...data } = b;
+    const e = await req.db!.enquiry.create({ data: data as never });
+    void notify.newEnquiry(tenantId, e.id);
+    return reply.status(201).send({ ok: true });
+  });
 }

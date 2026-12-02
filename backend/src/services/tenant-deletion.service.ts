@@ -65,6 +65,7 @@ export async function deleteTenantPermanently(tenantId: string, actor: { userId:
       await count('examBatches', tx.examBatch.deleteMany({ where: t }));
       await count('exams', tx.exam.deleteMany({ where: t }));
       await count('questionBankItems', tx.questionBankItem.deleteMany({ where: t }));
+      await count('enquiries', tx.enquiry.deleteMany({ where: t }));
       await count('testMarks', tx.testMark.deleteMany({ where: t }));
       await count('tests', tx.test.deleteMany({ where: t }));
       await count('attendance', tx.attendance.deleteMany({ where: t }));

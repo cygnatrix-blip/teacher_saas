@@ -1,3 +1,4 @@
+import { siteRoutes } from './site';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { toDbDate } from '../../lib/pagination';
 import { todayIST } from '../../lib/time';
@@ -97,6 +98,7 @@ export async function adminRoutes(app: FastifyInstance) {
   await app.register(testRoutes);
   await app.register(contentRoutes);
   await app.register(websiteRoutes);
+  await app.register(siteRoutes);
   await app.register(staffRoutes);
   await app.register(emailSettingsRoutes);
   await app.register(paymentSettingsRoutes);

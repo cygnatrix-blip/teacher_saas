@@ -128,6 +128,15 @@ export const tenantEmails = {
       footer: `${o.institute} · Never share this code with anyone.`,
     }),
 
+  /** To the institute itself: someone filled in the enquiry form on its website. */
+  newEnquiry: (o: { institute: string; name: string; phone: string; email?: string | null; details: string[]; adminUrl: string }) =>
+    render(`New enquiry: ${o.name}`, {
+      heading: 'New enquiry from your website',
+      paragraphs: [`${o.name} · ${o.phone}${o.email ? ` · ${o.email}` : ''}`, ...o.details, 'Call them back soon: quick replies win admissions.'],
+      button: { label: 'Open enquiries', url: o.adminUrl },
+      footer: instituteFooter(o.institute),
+    }),
+
   staffAdded: (o: { institute: string; name: string; title: string; loginUrl: string }) =>
     render(`You have been added to ${o.institute}`, {
       heading: `Welcome to ${o.institute}`,

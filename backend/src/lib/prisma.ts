@@ -21,6 +21,7 @@ export const prisma = new PrismaClient({
  */
 const TENANT_MODELS = new Set<string>([
   'TenantDomain',
+  'Enquiry',
   'Membership',
   'Batch',
   'BatchStudent',

@@ -113,6 +113,24 @@ export const notify = {
       });
     }),
 
+  /** Institute (owner + contact email): a website enquiry arrived. Institute's own SMTP only. */
+  newEnquiry: (tenantId: string, enquiryId: string) =>
+    safely('newEnquiry', async () => {
+      if (!(await tenantEmailEnabled(tenantId))) return;
+      const e = await prisma.enquiry.findFirst({ where: { id: enquiryId, tenantId }, include: { tenant: { select: { name: true, contactEmail: true, owner: { select: { email: true, name: true } } } } } });
+      if (!e) return;
+      const details = [e.studentClass && `Class: ${e.studentClass}`, e.interest && `Interested in: ${e.interest}`, e.message && `Message: ${e.message}`].filter((x): x is string => Boolean(x));
+      const to = [...new Set([e.tenant.owner.email, e.tenant.contactEmail].filter((x): x is string => Boolean(x)))];
+      const adminUrl = `${await tenantBaseUrl(tenantId)}/admin/enquiries`;
+      await enqueueEmails(
+        to.map((addr) => ({
+          tenantId, transport: 'tenant' as const, to: addr, toName: e.tenant.owner.name, template: 'tenant.enquiry',
+          dedupeKey: `tenant.enquiry:${e.id}:${addr}`,
+          email: tenantEmails.newEnquiry({ institute: e.tenant.name, name: e.name, phone: e.phone, email: e.email, details, adminUrl }),
+        })),
+      );
+    }),
+
   studentApproved: (tenantId: string, membershipId: string) =>
     safely('studentApproved', async () => {
       if (!(await tenantEmailEnabled(tenantId))) return;

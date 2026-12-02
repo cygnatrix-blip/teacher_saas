@@ -3,6 +3,7 @@ import type { TenantDb } from '../../lib/prisma';
 import type { ResolvedTenant } from '../../plugins/tenant';
 import { siteRepository } from '../../repositories/site.repository';
 import { tenantUrl } from '../../lib/tenant-url';
+import { isSiteDoc } from '../../lib/site-doc';
 
 type BatchRow = NonNullable<Awaited<ReturnType<typeof siteRepository.publicBatch>>>;
 
@@ -43,7 +44,9 @@ export const publicService = {
       bio: profile.bio,
       subject: profile.subject,
       contact: { phone: profile.contactPhone, email: profile.contactEmail, address: profile.address },
-      site: profile.siteJson ?? {},
+      /** Website built in the editor (null: not built yet; `site` has older free-form content). */
+      doc: isSiteDoc(profile.siteJson) ? profile.siteJson : null,
+      site: isSiteDoc(profile.siteJson) ? {} : (profile.siteJson ?? {}),
       batches: batches.map((b) => withSeats(b, counts)),
     };
   },

@@ -25,6 +25,7 @@ describe('super admin permanently deletes an institute', () => {
     const onlyHere = await createUser('Only here');
     const m = await addMember(id, onlyHere.id);
     await enroll(id, batch.id, m.id);
+    await prisma.enquiry.create({ data: { tenantId: id, name: 'Lead', phone: '+919000000000' } });
     await prisma.refreshToken.create({ data: { userId: onlyHere.id, tokenHash: `h${Date.now()}${Math.random()}`.slice(0, 64).padEnd(64, '0'), expiresAt: new Date(Date.now() + 86400_000) } });
     await prisma.attendance.create({ data: { tenantId: id, batchId: batch.id, membershipId: m.id, date: new Date('2026-11-01'), status: 'present' } });
     const inv = await prisma.feeInvoice.create({ data: { tenantId: id, membershipId: m.id, batchId: batch.id, amount: 1000, amountPaid: 1000, dueDate: new Date('2026-11-05'), period: '2026-11', status: 'paid' } });
@@ -64,7 +65,7 @@ describe('super admin permanently deletes an institute', () => {
     const r = await del(T.tenant.id, T.slug.toUpperCase()); // case-insensitive confirmation
     expect(r.statusCode, r.body).toBe(200);
     expect(r.json()).toMatchObject({ tenant: { slug: T.slug }, usersKept: 1 });
-    expect(r.json().deleted).toMatchObject({ exams: 1, examAnswers: 1, payments: 1, memberships: 3, questionBankItems: 1, emailSettings: 1 });
+    expect(r.json().deleted).toMatchObject({ exams: 1, examAnswers: 1, payments: 1, memberships: 3, questionBankItems: 1, emailSettings: 1, enquiries: 1 });
 
     // Nothing left with this tenant id, in any table.
     const where = { tenantId: T.tenant.id };
@@ -72,7 +73,7 @@ describe('super admin permanently deletes an institute', () => {
       prisma.membership.count({ where }), prisma.batch.count({ where }), prisma.attendance.count({ where }), prisma.feeInvoice.count({ where }),
       prisma.payment.count({ where }), prisma.exam.count({ where }), prisma.examAttempt.count({ where }), prisma.examAnswer.count({ where }),
       prisma.questionBankItem.count({ where }), prisma.notice.count({ where }), prisma.tenantDomain.count({ where }), prisma.tenantEmailSettings.count({ where }),
-      prisma.emailOutbox.count({ where }), prisma.auditLog.count({ where }), prisma.tenant.count({ where: { id: T.tenant.id } }),
+      prisma.emailOutbox.count({ where }), prisma.auditLog.count({ where }), prisma.enquiry.count({ where }), prisma.tenant.count({ where: { id: T.tenant.id } }),
     ]);
     expect(left.every((n) => n === 0)).toBe(true);
 
