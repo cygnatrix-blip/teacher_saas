@@ -3,3 +3,6 @@
 *.jpg binary
 *.ico binary
 *.woff2 binary
+
+# Small site images are normal files (not Git LFS), so any clone or deploy gets them.
+frontend/public/** !filter !diff !merge binary
