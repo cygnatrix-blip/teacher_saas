@@ -1,0 +1,3 @@
+
+# Site images are small: keep them as normal files (not Git LFS) so any clone or deploy gets them.
+* !filter !diff !merge binary
