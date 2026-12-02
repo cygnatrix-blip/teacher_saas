@@ -123,3 +123,21 @@
 .domain-next { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; border-radius: var(--radius-sm); background: var(--warning-soft); padding: 8px 10px; font-size: var(--text-sm); }
 .domain-next p { display: flex; align-items: center; gap: 6px; margin: 0; }
 .dns-fullname { display: block; margin-top: 2px; color: var(--muted); font-size: var(--text-xs); word-break: break-all; }
+
+/* Enquiries */
+.enquiry-filter { display: inline-flex; flex-wrap: wrap; gap: 4px; margin-bottom: 16px; padding: 4px; border: 1px solid var(--line); border-radius: var(--radius-md); background: #fff; }
+.enquiry-filter button { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 14px; border: 0; border-radius: 6px; background: none; color: var(--muted); font-weight: 600; cursor: pointer; }
+.enquiry-filter button.active { background: var(--brand-soft); color: var(--brand); }
+.count-pill { min-width: 20px; padding: 1px 6px; border-radius: 99px; background: var(--brand); color: #fff; font-size: var(--text-xs); text-align: center; }
+.enquiry-list { display: grid; gap: 14px; }
+.enquiry-card { display: grid; gap: 12px; }
+.enquiry-card header { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.enquiry-card header > div { display: grid; }
+.enquiry-card header small { color: var(--muted); font-size: var(--text-xs); }
+.enquiry-facts { display: flex; flex-wrap: wrap; gap: 10px 28px; margin: 0; }
+.enquiry-facts dt { color: var(--muted); font-size: var(--text-xs); }
+.enquiry-facts dd { margin: 0; font-weight: 600; }
+.enquiry-message { margin: 0; padding: 10px 12px; border-radius: var(--radius-md); background: var(--surface); }
+.enquiry-note { display: flex; gap: 8px; }
+.enquiry-note label { flex: 1; }
+.enquiry-note input { width: 100%; }

@@ -25,11 +25,11 @@ export const RESERVED_SLUGS = ['login', 'signup', 'join', 'app', 'admin', 'cours
 const id = z.string().regex(/^[a-zA-Z0-9_-]{1,40}$/);
 const text = (max: number) => z.string().max(max);
 const color = z.string().regex(/^#[0-9a-fA-F]{6}$/, 'Colours are #rrggbb');
-/** https:// images, or files uploaded to Classora (served from /api/v1/…/files/<id>/public). */
+/** https:// images, files uploaded to Classora (/api/v1/…/files/<id>/public), or built-in stock images (/images/…). */
 export const imageUrl = z
   .string()
   .max(500)
-  .refine((v) => v === '' || /^https:\/\/[^\s"'<>]+$/.test(v) || /^\/api\/v1\/(t\/[a-z0-9-]+\/)?files\/[0-9a-f-]{36}\/public$/.test(v), 'Upload the image, or use an https:// link');
+  .refine((v) => v === '' || /^https:\/\/[^\s"'<>]+$/.test(v) || /^\/api\/v1\/(t\/[a-z0-9-]+\/)?files\/[0-9a-f-]{36}\/public$/.test(v) || /^\/images\/[a-z0-9-]+\.(webp|jpg|png|svg)$/.test(v), 'Upload the image, or use an https:// link');
 const href = z
   .string()
   .max(500)

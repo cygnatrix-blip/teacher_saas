@@ -10,6 +10,9 @@
     "format": "oxfmt"
   },
   "dependencies": {
+    "@dnd-kit/core": "^6.3.1",
+    "@dnd-kit/sortable": "^10.0.0",
+    "@dnd-kit/utilities": "^3.2.2",
     "@react-three/fiber": "^9.8.2",
     "@tanstack/react-query": "^5.105.3",
     "lucide-react": "^1.68.0",
@@ -21,6 +24,7 @@
     "three": "^0.187.0"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.2",
     "@tailwindcss/vite": "^4.0.0",
     "@types/node": "^22.0.0",
     "@types/qrcode": "^1.5.6",

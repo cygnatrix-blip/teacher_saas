@@ -18,9 +18,8 @@ import { api, displayUrl, errorMessage, siteUrl } from "./api"
 import { memberColor, memberContact, memberInitials, memberName, useMembers, useReview, type Member } from "./admin-api"
 import { EmailSettingsPanel } from "./settings-email"
 import { OpenMaterial } from "./material-link"
-import { ACCEPT_IMAGES, ACCEPT_MATERIAL, uploadFile } from "./files"
+import { ACCEPT_MATERIAL, uploadFile } from "./files"
 import { PaymentsPanel, StoragePanel, UpiClaimsPanel } from "./settings-storage-payments"
-import type { SiteContent } from "./data"
 import {
   DAYS,
   DAY_LABEL,
@@ -30,7 +29,6 @@ import {
   fmtDate,
   fmtDay,
   fmtMon,
-  greeting,
   initialsOf,
   inr,
   longToday,
@@ -2321,391 +2319,88 @@ export function AdminNotices() {
 // ═════════════════════════════════════════════════════════════════════════
 // Website
 // ═════════════════════════════════════════════════════════════════════════
-interface WebsiteData {
-  id: string
+interface InstituteData {
   name: string
-  slug: string
-  logoUrl: string | null
-  brandColor: string
+  subject: string | null
   tagline: string | null
   bio: string | null
-  subject: string | null
   contactPhone: string | null
   contactEmail: string | null
   address: string | null
-  siteJson: SiteContent | null
-  url: string
 }
 
-/** Edit a list of up to `max` items (highlights, stats, testimonials). */
-function ListEditor<T extends Record<string, string | undefined>>({
-  items,
-  max,
-  blank,
-  fields,
-  onChange,
-  addLabel,
-}: {
-  items: T[]
-  max: number
-  blank: T
-  fields: { key: keyof T & string; label: string; textarea?: boolean; placeholder?: string }[]
-  onChange: (next: T[]) => void
-  addLabel: string
-}) {
-  return (
-    <div className="form-stack">
-      {items.map((item, i) => (
-        <div key={i} className="panel form-stack">
-          {fields.map((f) => (
-            <label key={f.key}>
-              {f.label}
-              {f.textarea ? (
-                <textarea
-                  rows={3}
-                  placeholder={f.placeholder}
-                  value={item[f.key] ?? ""}
-                  onChange={(e) => onChange(items.map((x, j) => (j === i ? { ...x, [f.key]: e.target.value } : x)))}
-                />
-              ) : (
-                <input
-                  placeholder={f.placeholder}
-                  value={item[f.key] ?? ""}
-                  onChange={(e) => onChange(items.map((x, j) => (j === i ? { ...x, [f.key]: e.target.value } : x)))}
-                />
-              )}
-            </label>
-          ))}
-          <Button variant="ghost" icon="Trash2" onClick={() => onChange(items.filter((_, j) => j !== i))}>
-            Remove
-          </Button>
-        </div>
-      ))}
-      {items.length < max && (
-        <Button variant="secondary" icon="Plus" onClick={() => onChange([...items, { ...blank }])}>
-          {addLabel}
-        </Button>
-      )}
-    </div>
-  )
-}
-
-/** Upload a logo (PNG, JPG, WebP or GIF). Shown on the website and student app once you publish. */
-function LogoField({ value, onChange }: { value: string | null; onChange: (v: string | null) => void }) {
-  const slug = useTenantSlug()!
-  const [busy, setBusy] = useState(false)
-  const [err, setErr] = useState<string | null>(null)
-  return (
-    <div className="logo-field">
-      <span className="field-label">Logo</span>
-      <div>
-        {value ? <img src={value} alt="Your logo" className="logo-preview" /> : <span className="logo-preview empty">No logo</span>}
-        <span className="row-actions">
-          <label className="btn btn-secondary">
-            {busy ? "Uploading…" : value ? "Change logo" : "Upload logo"}
-            <input
-              type="file"
-              accept={ACCEPT_IMAGES}
-              hidden
-              disabled={busy}
-              onChange={async (e) => {
-                const file = e.target.files?.[0]
-                e.target.value = ""
-                if (!file) return
-                setBusy(true)
-                setErr(null)
-                try {
-                  const r = await uploadFile(slug, file, "branding")
-                  onChange(r.publicUrl ?? null)
-                } catch (x) {
-                  setErr(errorMessage(x))
-                } finally {
-                  setBusy(false)
-                }
-              }}
-            />
-          </label>
-          {value && (
-            <Button variant="ghost" onClick={() => onChange(null)}>
-              Remove
-            </Button>
-          )}
-        </span>
-      </div>
-      <small className="inline-note">Square image, at least 256 × 256 px. Press “Publish changes” to show it.</small>
-      {err && <small className="field-error">{err}</small>}
-    </div>
-  )
-}
-
-export function AdminWebsite() {
+/** Settings → Institute: the institute's own name and contact details (receipts, emails, app). */
+function InstituteDetails() {
   const { toast } = useApp()
   const call = useTenantCall()
-  const { data, error, loading } = useTenantData<{ website: WebsiteData }>("/admin/website")
-  const [tab, setTab] = useState<"brand" | "hero" | "about" | "results" | "contact">("brand")
-  const [f, setF] = useState<WebsiteData | null>(null)
+  const { data, error, loading } = useTenantData<{ website: InstituteData }>("/admin/website")
+  const [f, setF] = useState<InstituteData | null>(null)
   const { busy, error: saveError, run } = useAction()
   useEffect(() => {
     if (data) setF(data.website)
   }, [data])
   if (loading && !f) return <p className="loading-line">Loading…</p>
-  if (error || !f) return <EmptyState icon="TriangleAlert" title="Couldn’t load your website" text={error ?? ""} />
-  const set = <K extends keyof WebsiteData>(k: K, v: WebsiteData[K]) => setF({ ...f, [k]: v })
-  const site: SiteContent = f.siteJson ?? {}
-  const setSite = (patch: Partial<SiteContent>) => setF({ ...f, siteJson: { ...site, ...patch } })
-  const link = siteUrl(f.slug)
-
+  if (error || !f) return <EmptyState icon="TriangleAlert" title="Couldn’t load your institute" text={error ?? ""} />
+  const set = <K extends keyof InstituteData>(k: K, v: InstituteData[K]) => setF({ ...f, [k]: v })
   return (
-    <>
-      <PageHeader
-        eyebrow="Your public site"
-        title="Website"
-        description="Customise what visitors see on your website."
-        action={
-          <>
-            <a href={link} target="_blank" rel="noreferrer" className="btn btn-secondary">
-              Preview site <Icon name="ExternalLink" size={15} />
-            </a>
-            <Button
-              icon="CloudUpload"
-              disabled={busy}
-              onClick={() =>
-                run(async () => {
-                  await call("PATCH", "/admin/website", {
-                    name: f.name.trim(),
-                    logoUrl: f.logoUrl ?? null,
-                    brandColor: f.brandColor,
-                    tagline: f.tagline?.trim() || null,
-                    bio: f.bio?.trim() || null,
-                    subject: f.subject?.trim() || null,
-                    contactPhone: f.contactPhone?.trim() || null,
-                    contactEmail: f.contactEmail?.trim() || null,
-                    address: f.address?.trim() || null,
-                    siteJson: f.siteJson ?? {},
-                  })
-                  toast("Website changes published")
-                })
-              }
-            >
-              {busy ? "Publishing…" : "Publish changes"}
-            </Button>
-          </>
-        }
-      />
-      {saveError && <small className="field-error">{saveError}</small>}
-      <div className="website-editor">
-        <aside className="panel editor-menu">
-          {(
-            [
-              ["brand", "Palette", "Branding"],
-              ["hero", "PanelsTopLeft", "Hero section"],
-              ["about", "UserRound", "About"],
-              ["results", "Award", "Results"],
-              ["contact", "Contact", "Contact details"],
-            ] as const
-          ).map(([k, icon, label]) => (
-            <button key={k} className={tab === k ? "active" : ""} onClick={() => setTab(k)}>
-              <Icon name={icon} />
-              {label}
-              <Icon name="ChevronRight" />
-            </button>
-          ))}
-          <Link to="/admin/batches">
-            <Icon name="BookOpen" />
-            Courses (batches)
-            <Icon name="ChevronRight" />
-          </Link>
-        </aside>
-        <section className="panel form-panel form-stack">
-          {tab === "brand" && (
-            <>
-              <h2>Brand identity</h2>
-              <p>Your brand is applied across the public site and student app.</p>
-              <label>
-                Display name
-                <input value={f.name} onChange={(e) => set("name", e.target.value)} />
-              </label>
-              <label>
-                Brand colour
-                <div className="color-input">
-                  <input type="color" value={f.brandColor} onChange={(e) => set("brandColor", e.target.value)} />
-                  <input value={f.brandColor} onChange={(e) => set("brandColor", e.target.value)} />
-                </div>
-              </label>
-              <LogoField value={f.logoUrl} onChange={(v) => setF({ ...f, logoUrl: v })} />
-            </>
-          )}
-          {tab === "hero" && (
-            <>
-              <h2>Hero section</h2>
-              <p>The first thing visitors read. Put a line break in the headline to colour the second line.</p>
-              <label>
-                Badge (optional)
-                <input value={site.hero?.badge ?? ""} placeholder="Admissions open for 2026" onChange={(e) => setSite({ hero: { ...site.hero, badge: e.target.value } })} />
-              </label>
-              <label>
-                Headline
-                <textarea
-                  rows={2}
-                  value={site.hero?.headline ?? ""}
-                  placeholder={"Build strong concepts.\nScore with confidence."}
-                  onChange={(e) => setSite({ hero: { ...site.hero, headline: e.target.value } })}
-                />
-              </label>
-              <label>
-                Tagline
-                <input value={f.tagline ?? ""} placeholder="Clear concepts. Confident students." onChange={(e) => set("tagline", e.target.value)} />
-              </label>
-              <label>
-                What you teach
-                <input value={f.subject ?? ""} placeholder="Mathematics, Classes 9–10" onChange={(e) => set("subject", e.target.value)} />
-              </label>
-            </>
-          )}
-          {tab === "about" && (
-            <>
-              <h2>About</h2>
-              <label>
-                Section heading
-                <textarea
-                  rows={2}
-                  value={site.about?.heading ?? ""}
-                  placeholder={"More than a class.\nA complete learning system."}
-                  onChange={(e) => setSite({ about: { ...site.about, heading: e.target.value } })}
-                />
-              </label>
-              <label>
-                Introduction
-                <textarea rows={3} value={site.about?.intro ?? ""} onChange={(e) => setSite({ about: { ...site.about, intro: e.target.value } })} />
-              </label>
-              <label>
-                About you (shown on your teacher card)
-                <textarea rows={4} value={f.bio ?? ""} onChange={(e) => set("bio", e.target.value)} />
-              </label>
-              <div className="two-col">
-                <label>
-                  Teaching experience
-                  <input placeholder="e.g. 8+ years" value={site.experience ?? ""} onChange={(e) => setSite({ experience: e.target.value })} />
-                </label>
-                <label>
-                  Students taught
-                  <input placeholder="e.g. 500+" value={site.studentsTaught ?? ""} onChange={(e) => setSite({ studentsTaught: e.target.value })} />
-                </label>
-              </div>
-              <h3>What makes your classes different (up to 3)</h3>
-              <ListEditor
-                items={site.about?.highlights ?? []}
-                max={3}
-                blank={{ title: "", text: "" }}
-                addLabel="Add highlight"
-                fields={[
-                  { key: "title", label: "Title", placeholder: "Weekly tests" },
-                  { key: "text", label: "Short description", placeholder: "Build accuracy and exam confidence." },
-                ]}
-                onChange={(highlights) => setSite({ about: { ...site.about, highlights } })}
-              />
-            </>
-          )}
-          {tab === "results" && (
-            <>
-              <h2>Results</h2>
-              <p>This section only appears once you add a result or a testimonial.</p>
-              <label>
-                Section heading
-                <textarea
-                  rows={2}
-                  value={site.results?.heading ?? ""}
-                  placeholder={"Progress you can see.\nConfidence they can feel."}
-                  onChange={(e) => setSite({ results: { ...site.results, heading: e.target.value } })}
-                />
-              </label>
-              <h3>Results (up to 3)</h3>
-              <ListEditor
-                items={site.results?.stats ?? []}
-                max={3}
-                blank={{ value: "", label: "" }}
-                addLabel="Add result"
-                fields={[
-                  { key: "value", label: "Number", placeholder: "96%" },
-                  { key: "label", label: "What it means", placeholder: "Highest score in Class 10 boards" },
-                ]}
-                onChange={(stats) => setSite({ results: { ...site.results, stats } })}
-              />
-              <h3>Testimonials (up to 3)</h3>
-              <ListEditor
-                items={site.results?.testimonials ?? []}
-                max={3}
-                blank={{ quote: "", name: "", role: "" }}
-                addLabel="Add testimonial"
-                fields={[
-                  { key: "quote", label: "What they said", textarea: true },
-                  { key: "name", label: "Name", placeholder: "Riya’s mother" },
-                  { key: "role", label: "Who they are (optional)", placeholder: "Class 10 student" },
-                ]}
-                onChange={(testimonials) => setSite({ results: { ...site.results, testimonials } })}
-              />
-            </>
-          )}
-          {tab === "contact" && (
-            <>
-              <h2>Contact details</h2>
-              <label>
-                Phone
-                <input value={f.contactPhone ?? ""} onChange={(e) => set("contactPhone", e.target.value)} />
-              </label>
-              <label>
-                Email
-                <input type="email" value={f.contactEmail ?? ""} onChange={(e) => set("contactEmail", e.target.value)} />
-              </label>
-              <label>
-                Address / area
-                <input value={f.address ?? ""} onChange={(e) => set("address", e.target.value)} />
-              </label>
-              <label>
-                WhatsApp number (optional)
-                <input inputMode="numeric" placeholder="98765 43210" value={site.contact?.whatsapp ?? ""} onChange={(e) => setSite({ contact: { ...site.contact, whatsapp: e.target.value } })} />
-              </label>
-              <label>
-                Call-to-action heading
-                <textarea
-                  rows={2}
-                  value={site.contact?.heading ?? ""}
-                  placeholder={"Ready to make the next\nexam your best one?"}
-                  onChange={(e) => setSite({ contact: { ...site.contact, heading: e.target.value } })}
-                />
-              </label>
-              <label>
-                Call-to-action text
-                <input value={site.contact?.text ?? ""} placeholder="Join an upcoming batch or get in touch." onChange={(e) => setSite({ contact: { ...site.contact, text: e.target.value } })} />
-              </label>
-            </>
-          )}
-          <div className="domain-preview">
-            <Icon name="Globe2" />
-            <div>
-              <small>YOUR SITE</small>
-              <strong>{displayUrl(link)}</strong>
-            </div>
-            <Badge tone="success">Live</Badge>
-          </div>
-        </section>
-        <section className="site-mini-preview" style={{ ["--brand" as string]: f.brandColor }}>
-          <div className="browser-bar">
-            <i />
-            <i />
-            <i />
-            <span>{displayUrl(link)}</span>
-          </div>
-          <div>
-            <span className="teacher-monogram">{initialsOf(f.name)}</span>
-            <nav>About &nbsp; Courses &nbsp; Results</nav>
-            <h2>{f.name}</h2>
-            <p>{f.tagline || f.subject || "Add a tagline in Hero section"}</p>
-            <span className="mini-button">Join a batch →</span>
-          </div>
-        </section>
+    <section className="panel form-panel">
+      <div className="panel-header">
+        <div>
+          <h2>Institute details</h2>
+          <p>Used on receipts, emails and the student app. Your website’s look and text are edited under Website.</p>
+        </div>
+        <Button
+          disabled={busy}
+          onClick={() =>
+            run(async () => {
+              await call("PATCH", "/admin/website", {
+                name: f.name.trim(),
+                subject: f.subject?.trim() || null,
+                tagline: f.tagline?.trim() || null,
+                bio: f.bio?.trim() || null,
+                contactPhone: f.contactPhone?.trim() || null,
+                contactEmail: f.contactEmail?.trim() || null,
+                address: f.address?.trim() || null,
+              })
+              toast("Institute details saved")
+            }).catch(() => undefined)
+          }
+        >
+          {busy ? "Saving…" : "Save"}
+        </Button>
       </div>
-    </>
+      {saveError && <small className="field-error">{saveError}</small>}
+      <div className="form-grid">
+        <label>
+          Institute name
+          <input required minLength={2} maxLength={160} value={f.name} onChange={(e) => set("name", e.target.value)} />
+        </label>
+        <label>
+          What you teach
+          <input maxLength={160} placeholder="Maths & Science · Class 8–12" value={f.subject ?? ""} onChange={(e) => set("subject", e.target.value)} />
+        </label>
+        <label>
+          Contact phone
+          <input inputMode="tel" maxLength={20} value={f.contactPhone ?? ""} onChange={(e) => set("contactPhone", e.target.value)} />
+        </label>
+        <label>
+          Contact email
+          <input type="email" maxLength={191} value={f.contactEmail ?? ""} onChange={(e) => set("contactEmail", e.target.value)} />
+        </label>
+        <label className="full-field">
+          Address
+          <input maxLength={300} value={f.address ?? ""} onChange={(e) => set("address", e.target.value)} />
+        </label>
+        <label className="full-field">
+          Short tagline
+          <input maxLength={200} value={f.tagline ?? ""} onChange={(e) => set("tagline", e.target.value)} />
+        </label>
+        <label className="full-field">
+          About (used by the starter website)
+          <textarea rows={4} maxLength={5000} value={f.bio ?? ""} onChange={(e) => set("bio", e.target.value)} />
+        </label>
+      </div>
+    </section>
   )
 }
 
@@ -2741,10 +2436,10 @@ interface DomainRow {
 export function AdminSettings() {
   const { toast, login, session } = useApp()
   const call = useTenantCall()
-  type SettingsTab = "profile" | "fees" | "payments" | "email" | "storage" | "domain" | "plan"
+  type SettingsTab = "profile" | "institute" | "fees" | "payments" | "email" | "storage" | "domain" | "plan"
   const [tab, setTab] = useState<SettingsTab>(() => {
     const t = new URLSearchParams(window.location.search).get("tab")
-    return (["profile", "fees", "payments", "email", "storage", "domain", "plan"] as const).includes(t as SettingsTab) ? (t as SettingsTab) : "profile"
+    return (["profile", "institute", "fees", "payments", "email", "storage", "domain", "plan"] as const).includes(t as SettingsTab) ? (t as SettingsTab) : "profile"
   })
   const me = useTenantData<{ user: { name: string; email: string | null; phone: string } }>("/auth/me")
   const settings = useTenantData<SettingsData>("/admin/settings")
@@ -2766,12 +2461,13 @@ export function AdminSettings() {
 
   return (
     <>
-      <PageHeader eyebrow="Workspace" title="Settings" description="Manage your profile, fees, domain and plan." />
+      <PageHeader eyebrow="Workspace" title="Settings" description="Your profile, institute details, fees, payments, domain and plan." />
       <div className="settings-layout">
         <aside className="settings-nav">
           {(
             [
               ["profile", "Profile"],
+              ["institute", "Institute"],
               ["fees", "Fees & joining"],
               ["payments", "Payments"],
               ["email", "Email"],
@@ -2787,6 +2483,7 @@ export function AdminSettings() {
         </aside>
         <div>
           {error && <small className="field-error">{error}</small>}
+          {tab === "institute" && <InstituteDetails />}
           {tab === "profile" && (
             <section className="panel form-panel">
               <div className="panel-header">

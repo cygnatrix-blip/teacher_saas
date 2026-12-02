@@ -9,6 +9,7 @@ import { ApiError, api, errorMessage } from "./api"
 import type { Course, SiteContent, Tenant } from "./data"
 import { AppContext, Logo } from "./ui"
 import { DomainTenantContext, useTenantSlug } from "./tenant-router"
+import { isSiteDoc, type SiteDoc } from "../site/types"
 
 /** Calls a tenant-scoped endpoint: /api/v1/t/<slug>/... */
 export const tenantApi = <T,>(slug: string, method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE", path: string, body?: unknown) =>
@@ -23,6 +24,7 @@ interface PublicSite {
   subject: string | null
   contact: { phone: string | null; email: string | null; address: string | null }
   site: SiteContent
+  doc: SiteDoc | null
   batches: {
     id: string
     name: string
@@ -99,6 +101,7 @@ export function toTenant(s: PublicSite): Tenant {
     tagline: s.tagline,
     email: s.contact.email ?? "",
     site: s.site ?? {},
+    doc: isSiteDoc(s.doc) ? s.doc : null,
   }
 }
 

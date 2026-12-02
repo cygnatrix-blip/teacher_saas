@@ -1,3 +1,4 @@
+import type { SiteDoc } from "../site/types"
 /**
  * Shared types + navigation. No sample data: teacher sites, portals and the
  * platform console all load real data from the API.
@@ -23,8 +24,10 @@ export type Tenant = {
   bio?: string | null
   tagline?: string | null
   email?: string
-  /** Editable website content (Admin → Website). Every field optional. */
+  /** Older free-form website content (before the website builder). */
   site?: SiteContent
+  /** Published website from the builder (null: not built yet, the starter site is shown). */
+  doc?: SiteDoc | null
 }
 
 export type SiteContent = {
@@ -94,6 +97,7 @@ export const adminNav = [
   ["Notices", "/admin/notices", "Bell"],
   ["Team", "/admin/team", "UserCog"],
   ["Website", "/admin/website", "PanelsTopLeft"],
+  ["Enquiries", "/admin/enquiries", "Inbox"],
   ["Settings", "/admin/settings", "Settings"],
 ] as const
 
@@ -128,5 +132,6 @@ export const adminNavAccess: Record<string, Permission[] | "owner"> = {
   "/admin/notices": ["notices.manage"],
   "/admin/team": "owner",
   "/admin/website": "owner",
+  "/admin/enquiries": ["students.view", "students.manage"],
   "/admin/settings": "owner",
 }

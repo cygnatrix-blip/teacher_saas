@@ -7,7 +7,6 @@ import {
   AppLayout,
   AppProvider,
   PlatformLayout,
-  PublicLayout,
   RequireRole,
   RouteError,
 } from "./ui"
@@ -16,7 +15,6 @@ import {
   AuthPage,
   CoursePage,
   JoinPage,
-  LandingPage,
   NotFound,
 } from "./pages-public"
 import {
@@ -39,7 +37,6 @@ import {
   AdminSettings,
   AdminStudents,
   AdminTests,
-  AdminWebsite,
   BatchDetail,
   StudentProfileAdmin,
 } from "./pages-admin"
@@ -55,6 +52,9 @@ import { TeacherPlatformLanding, TeacherSignupPage } from "./pages-saas"
 import { PlatformDomains, PlatformIntegrations, PlatformStorage } from "./pages-platform-ops"
 import { AdminExamDetail, AdminExams, AdminQuestionBank, ExamResultPage, ExamTakePage, ExamsPage } from "./pages-exams"
 import { AdminTeam } from "./pages-team"
+import { InstituteChrome, InstituteSite } from "../site/live"
+import { WebsiteBuilder } from "../site/editor"
+import { AdminEnquiries } from "./pages-enquiries"
 
 /**
  * URL map
@@ -147,13 +147,9 @@ function ToMainSite() {
 /** Every page of a teacher's site, relative to its root. */
 function tenantPages(): RouteObject[] {
   return [
-          {
-            Component: PublicLayout,
-            children: [
-              { index: true, Component: LandingPage },
-              { path: "courses/:id", Component: CoursePage },
-            ],
-          },
+          // The institute's website (built in Admin → Website).
+          { index: true, Component: InstituteSite },
+          { path: "courses/:id", element: <InstituteChrome><CoursePage /></InstituteChrome> },
           { path: "login", Component: AuthPage },
           { path: "signup", element: <AuthPage signup /> },
           { path: "join", Component: JoinPage },
@@ -204,12 +200,15 @@ function tenantPages(): RouteObject[] {
                   { path: "team", Component: AdminTeam },
                   { path: "materials", Component: AdminMaterials },
                   { path: "notices", Component: AdminNotices },
-                  { path: "website", Component: AdminWebsite },
+                  { path: "website", Component: WebsiteBuilder },
+                  { path: "enquiries", Component: AdminEnquiries },
                   { path: "settings", Component: AdminSettings },
                 ],
               },
             ],
           },
+    // Custom website pages (/about-us). Static paths above always win.
+    { path: ":page", Component: InstituteSite },
     { path: "*", Component: NotFound },
   ]
 }
