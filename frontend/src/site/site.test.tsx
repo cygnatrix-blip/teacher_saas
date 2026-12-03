@@ -154,6 +154,26 @@ describe("SiteView", () => {
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
+  it("embed code runs in a sandbox with no access to the site; links only from trusted services", () => {
+    const d = structuredClone(all)
+    const home = d.pages[0]
+    home.sections = [
+      { id: "e1", type: "embed", props: { heading: "Simulation", mode: "code", code: "<p>sim</p><script>1</script>", height: 500 } },
+      { id: "e2", type: "embed", props: { mode: "url", url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", title: "Video" } },
+      { id: "e3", type: "embed", props: { mode: "url", url: "https://sites.google.com/view/x", title: "Blocked" } },
+    ]
+    renderSite(d, home)
+    const sim = screen.getByTitle("Simulation") as HTMLIFrameElement
+    expect(sim.getAttribute("srcdoc")).toContain("<p>sim</p>")
+    const sandbox = sim.getAttribute("sandbox")!
+    expect(sandbox).toContain("allow-scripts")
+    expect(sandbox).not.toContain("allow-same-origin")
+    expect(sandbox).not.toContain("allow-top-navigation")
+    expect(sim.style.height).toBe("500px")
+    expect(screen.getByTitle("Video").getAttribute("src")).toBe("https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ")
+    expect(screen.queryByTitle("Blocked")).toBeNull() // visitors see nothing for a refused link
+  })
+
   it("applies the theme as CSS variables", () => {
     const s = themeStyle({ ...all, theme: { ...all.theme, primary: "#112233", radius: "sharp", buttonColor: "#445566" } }) as Record<string, unknown>
     expect(s["--site-primary"]).toBe("#112233")

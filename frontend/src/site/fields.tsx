@@ -107,6 +107,36 @@ export function TextInput({ label, value, onChange, max = 200, placeholder, hint
   )
 }
 
+function NumberInput({ spec, value, onChange }: { spec: Extract<FieldSpec, { kind: "number" }>; value?: number; onChange: (v: number) => void }) {
+  const id = useId()
+  const [text, setText] = useState(String(value ?? spec.min))
+  useEffect(() => setText(String(value ?? spec.min)), [value, spec.min])
+  return (
+    <div className="bf-field">
+      <label className="bf-label" htmlFor={id}>
+        {spec.label}
+      </label>
+      <input
+        id={id}
+        type="number"
+        inputMode="numeric"
+        min={spec.min}
+        max={spec.max}
+        step={spec.step ?? 1}
+        value={text}
+        aria-describedby={spec.hint ? `${id}-hint` : undefined}
+        onChange={(e) => {
+          setText(e.target.value)
+          const n = Math.round(Number(e.target.value))
+          if (Number.isFinite(n) && n >= spec.min && n <= spec.max) onChange(n)
+        }}
+        onBlur={() => setText(String(value ?? spec.min))}
+      />
+      {spec.hint && <small id={`${id}-hint`} className="bf-hint">{spec.hint}</small>}
+    </div>
+  )
+}
+
 export function Toggle({ label, value, onChange, hint }: { label: string; value?: boolean; onChange: (v: boolean) => void; hint?: string }) {
   return (
     <label className="bf-toggle">
@@ -283,6 +313,7 @@ export type FieldSpec =
   | { kind: "button"; k: string; label: string }
   | { kind: "select"; k: string; label: string; options: readonly (readonly [string, string])[] }
   | { kind: "toggle"; k: string; label: string; hint?: string }
+  | { kind: "number"; k: string; label: string; min: number; max: number; step?: number; hint?: string }
   | { kind: "icon"; k: string }
   | { kind: "tone"; k: string }
   | { kind: "strings"; k: string; label: string; max: number; itemMax: number; addLabel: string }
@@ -312,6 +343,8 @@ export function Fields({ specs, value, onChange, doc, slug }: { specs: FieldSpec
             return <Select key={f.k} label={f.label} options={f.options} value={value[f.k] as string} onChange={(v) => set(f.k, v)} />
           case "toggle":
             return <Toggle key={f.k} label={f.label} hint={f.hint} value={value[f.k] as boolean} onChange={(v) => set(f.k, v)} />
+          case "number":
+            return <NumberInput key={f.k} spec={f} value={value[f.k] as number | undefined} onChange={(v) => set(f.k, v)} />
           case "icon":
             return <IconPicker key={f.k} value={value[f.k] as IconName} onChange={(v) => set(f.k, v)} />
           case "tone":

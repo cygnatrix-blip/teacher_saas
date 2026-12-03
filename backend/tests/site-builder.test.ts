@@ -90,6 +90,27 @@ describe('website builder', () => {
     expect((await prisma.tenant.findUniqueOrThrow({ where: { id: T.tenant.id } })).siteDraftJson).toBeNull();
   });
 
+  it('embeds: trusted services by link, any HTML as sandboxed code; everything else refused', async () => {
+    const T = await createTenant();
+    const save = (props: object) =>
+      app.inject({
+        method: 'PUT', url: '/api/v1/admin/site/draft', headers: auth(T.token, T.host),
+        payload: { doc: sampleDoc({ pages: [{ id: 'home', title: 'Home', slug: '', sections: [{ id: 'e1', type: 'embed', props }] }] }) },
+      });
+    for (const url of ['https://www.youtube.com/watch?v=dQw4w9WgXcQ', 'https://youtu.be/dQw4w9WgXcQ', 'https://phet.colorado.edu/sims/html/build-a-molecule/latest/build-a-molecule_en.html', 'https://www.geogebra.org/material/iframe/id/abc', 'https://www.google.com/maps/embed?pb=x', 'https://docs.google.com/forms/d/e/x/viewform?embedded=true']) {
+      expect((await save({ mode: 'url', url })).statusCode, url).toBe(200);
+    }
+    for (const url of ['https://evil.example/x', 'http://phet.colorado.edu/x', 'javascript:alert(1)', 'https://www.google.com/search?q=x', 'https://sites.google.com/view/x']) {
+      const r = await save({ mode: 'url', url });
+      expect(r.statusCode, url).toBe(422);
+      expect(r.json().message).toContain('can’t be embedded');
+    }
+    const sim = '<!doctype html><canvas id="c"></canvas><script>document.title = "sim"</script>';
+    expect((await save({ mode: 'code', code: sim, height: 640, width: 'wide' })).statusCode).toBe(200);
+    expect((await save({ mode: 'code', code: 'x'.repeat(200_001) })).statusCode).toBe(422);
+    expect((await save({ mode: 'code', code: sim, height: 50 })).statusCode).toBe(422);
+  });
+
   it('only the owner edits the website', async () => {
     const T = await createTenant();
     const staff = await createUser('Staff');

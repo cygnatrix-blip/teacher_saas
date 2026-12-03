@@ -42,6 +42,7 @@ export {
   ClipboardCheck,
   Clock3,
   Cloud,
+  Code,
   Contact,
   Copy,
   CreditCard,

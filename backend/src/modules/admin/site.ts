@@ -110,7 +110,7 @@ const enquiries = {
 
 export async function siteRoutes(app: FastifyInstance) {
   app.get('/site', ownerGuard, site.get);
-  app.put('/site/draft', { ...ownerGuard, bodyLimit: 600_000 }, site.saveDraft);
+  app.put('/site/draft', { ...ownerGuard, bodyLimit: 2_000_000 }, site.saveDraft);
   app.post('/site/publish', ownerGuard, site.publish);
   app.post('/site/discard', ownerGuard, site.discard);
 

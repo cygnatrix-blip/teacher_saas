@@ -62,6 +62,11 @@ export interface SectionPropsMap {
   imageText: { kicker?: string; heading?: string; text?: string; imageUrl?: string; imageSide?: "left" | "right"; button?: Btn }
   gallery: { kicker?: string; heading?: string; images?: { id?: string; url?: string; caption?: string }[] }
   contact: { kicker?: string; heading?: string; text?: string; showForm?: boolean; mapUrl?: string }
+  embed: {
+    kicker?: string; heading?: string; text?: string
+    mode?: "url" | "code"; url?: string; code?: string
+    height?: number; width?: "normal" | "wide" | "full"; title?: string
+  }
 }
 export type SectionType = keyof SectionPropsMap
 export type Section<T extends SectionType = SectionType> = { [K in T]: { id: string; type: K; hidden?: boolean; props: SectionPropsMap[K] } }[T]
@@ -100,6 +105,39 @@ export interface SiteDoc {
     socials: { id: string; network: "facebook" | "instagram" | "youtube" | "whatsapp" | "linkedin" | "x"; url: string }[]
   }
   pages: SitePage[]
+}
+
+/** Services that are built to be embedded (same list as the server's EMBED_HOSTS). */
+export const EMBED_HOSTS = [
+  "www.youtube.com", "youtube.com", "youtu.be", "www.youtube-nocookie.com", "player.vimeo.com", "vimeo.com",
+  "www.google.com", "maps.google.com", "docs.google.com", "drive.google.com", "calendar.google.com",
+  "phet.colorado.edu", "www.geogebra.org", "geogebra.org", "www.desmos.com", "h5p.org", "h5p.com",
+  "scratch.mit.edu", "codepen.io", "www.canva.com", "padlet.com", "www.loom.com", "app.wizer.me", "wordwall.net", "quizizz.com",
+]
+export function embedUrlAllowed(u: string) {
+  try {
+    const url = new URL(u)
+    if (url.protocol !== "https:") return false
+    const host = url.hostname.toLowerCase()
+    if (host === "www.google.com" || host === "maps.google.com") return url.pathname.startsWith("/maps/embed")
+    return EMBED_HOSTS.includes(host) || host.endsWith(".h5p.com")
+  } catch {
+    return false
+  }
+}
+/** Share links → player links (YouTube watch / youtu.be, vimeo.com/123). Others unchanged. */
+export function toEmbedUrl(u: string) {
+  try {
+    const url = new URL(u)
+    const host = url.hostname.replace(/^www\./, "")
+    const yt = host === "youtu.be" ? url.pathname.slice(1) : host === "youtube.com" && url.pathname === "/watch" ? url.searchParams.get("v") : null
+    if (yt && /^[\w-]{6,20}$/.test(yt)) return `https://www.youtube-nocookie.com/embed/${yt}`
+    const vm = host === "vimeo.com" ? url.pathname.match(/^\/(\d+)/)?.[1] : null
+    if (vm) return `https://player.vimeo.com/video/${vm}`
+    return u
+  } catch {
+    return u
+  }
 }
 
 export const isSiteDoc = (v: unknown): v is SiteDoc => Boolean(v && typeof v === "object" && (v as { version?: unknown }).version === SITE_DOC_VERSION)

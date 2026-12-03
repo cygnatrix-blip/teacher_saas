@@ -8,7 +8,7 @@ import { createPortal } from "react-dom"
 import { Link as RRLink } from "react-router"
 import type { Course } from "../app/data"
 import { ApiError, api, errorMessage } from "../app/api"
-import type { IconName, MenuItem, Section, SectionPropsMap, SiteDoc, SiteLink, SitePage } from "./types"
+import { embedUrlAllowed, toEmbedUrl, type IconName, type MenuItem, type Section, type SectionPropsMap, type SiteDoc, type SiteLink, type SitePage } from "./types"
 import "./site.css"
 import "./site-extra.css"
 
@@ -884,6 +884,51 @@ function Contact({ p, c }: { p: SectionPropsMap["contact"]; c: Ctx }) {
   )
 }
 
+/**
+ * Own code runs with sandbox="allow-scripts …" and WITHOUT allow-same-origin: an opaque origin
+ * that can't read Classora's storage or cookies, call its API as the visitor, or navigate the page.
+ */
+const CODE_SANDBOX = "allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-pointer-lock allow-downloads allow-modals"
+/** Embeds from known services keep their own origin (they need it to work). Still can't navigate the page. */
+const URL_SANDBOX = "allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-presentation"
+
+function Embed({ p, c }: { p: SectionPropsMap["embed"]; c: Ctx }) {
+  const height = Math.min(2000, Math.max(200, p.height ?? 640))
+  const title = p.title || p.heading?.replace(/\*/g, "") || "Embedded content"
+  let frame: ReactNode = null
+  if (p.mode === "url") {
+    if (p.url && embedUrlAllowed(p.url)) {
+      frame = <iframe title={title} src={toEmbedUrl(p.url)} sandbox={URL_SANDBOX} allow="fullscreen; encrypted-media; picture-in-picture; clipboard-write" allowFullScreen loading="lazy" referrerPolicy="strict-origin-when-cross-origin" style={{ height }} />
+    }
+  } else if (p.code?.trim()) {
+    frame = <iframe title={title} srcDoc={p.code} sandbox={CODE_SANDBOX} allow="fullscreen; clipboard-write; accelerometer; gyroscope" allowFullScreen loading="lazy" referrerPolicy="no-referrer" style={{ height }} />
+  }
+  if (!frame && c.mode === "live") return null
+  return (
+    <section className="academy-section site-embed">
+      <div className={`academy-container site-embed-${p.width ?? "wide"}`}>
+        {(p.kicker || p.heading || p.text) && (
+          <div className="site-embed-head">
+            {head(p)}
+            {p.text && <p>{p.text}</p>}
+          </div>
+        )}
+        {frame ? (
+          <div className="site-embed-frame">
+            {frame}
+            {/* In the editor a click selects the section instead of going into the frame. */}
+            {c.mode === "edit" && <span className="site-embed-shield" aria-hidden="true" />}
+          </div>
+        ) : (
+          <p className="site-empty">
+            {p.mode === "url" && p.url ? "This link can’t be embedded. Use one from the list in the panel, or paste embed code." : "Paste embed code or a link in the panel on the right."}
+          </p>
+        )}
+      </div>
+    </section>
+  )
+}
+
 function SectionBody({ s, c }: { s: Section; c: Ctx }) {
   switch (s.type) {
     case "hero": return <Hero p={s.props} c={c} />
@@ -899,6 +944,7 @@ function SectionBody({ s, c }: { s: Section; c: Ctx }) {
     case "imageText": return <ImageText p={s.props} c={c} />
     case "gallery": return <Gallery p={s.props} c={c} />
     case "contact": return <Contact p={s.props} c={c} />
+    case "embed": return <Embed p={s.props} c={c} />
     default: return null
   }
 }
@@ -1096,4 +1142,5 @@ export const SECTION_LABELS: Record<Section["type"], string> = {
   imageText: "Image + text",
   gallery: "Gallery",
   contact: "Contact",
+  embed: "Embed",
 }

@@ -162,4 +162,13 @@ export const SECTION_FIELDS: Record<SectionType, FieldSpec[]> = {
     { kind: "toggle", k: "showForm", label: "Show the enquiry form", hint: "Enquiries arrive under Enquiries in your dashboard." },
     { kind: "text", k: "mapUrl", label: "Google Maps link (optional)", max: 500, placeholder: "https://maps.app.goo.gl/…" },
   ],
+  embed: [
+    kicker, heading, text(500),
+    { kind: "select", k: "mode", label: "What to show", options: [["code", "My own embed code (HTML)"], ["url", "A link from YouTube, Google, PhET, GeoGebra…"]] },
+    { kind: "textarea", k: "code", label: "Embed code (when “My own embed code” is chosen)", max: 200000, rows: 10, hint: "Paste the HTML you would put in Google Sites → Embed → Embed code. It runs in a locked box: it can’t see your website, logins or students’ data." },
+    { kind: "text", k: "url", label: "Link (when “A link” is chosen)", max: 1000, placeholder: "https://phet.colorado.edu/sims/html/…", hint: "YouTube, Vimeo, Google Maps (embed link), Google Forms/Slides/Docs/Drive, Google Calendar, PhET, GeoGebra, Desmos, H5P, Scratch, CodePen, Canva, Padlet, Loom, Wordwall, Quizizz." },
+    { kind: "number", k: "height", label: "Height (pixels)", min: 200, max: 2000, step: 10 },
+    { kind: "select", k: "width", label: "Width", options: [["normal", "Normal"], ["wide", "Wide"], ["full", "Full width"]] },
+    { kind: "text", k: "title", label: "Description for screen readers", max: 120, placeholder: "Hybridization simulation" },
+  ],
 }

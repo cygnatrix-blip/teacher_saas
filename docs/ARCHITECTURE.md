@@ -412,7 +412,11 @@ footer        about text, link columns, contact details, social links
 pages[]       home ("" address) + custom pages (/about-us); each = ordered sections[]
 ```
 
-- **13 section types:** hero, exams strip, programmes, live batches, why us, results, teachers, testimonial + FAQ, call to action, text, image + text, gallery, contact + enquiry form.
+- **14 section types:** hero, exams strip, programmes, live batches, why us, results, teachers, testimonial + FAQ, call to action, text, image + text, gallery, contact + enquiry form, embed.
+- **Embed** (simulations, videos, forms). Two modes:
+  - **Link:** only services built to be embedded (`EMBED_HOSTS` in site-doc.ts and types.ts: YouTube, Vimeo, Google Maps embed, Forms/Slides/Docs/Drive/Calendar, PhET, GeoGebra, Desmos, H5P, Scratch, CodePen, Canva, Padlet, Loom, Wordwall, Quizizz). YouTube and Vimeo share links become player links.
+  - **Code:** the institute's own HTML/JS (up to 200,000 characters), rendered with `<iframe srcdoc sandbox="allow-scripts …">` and **without `allow-same-origin`**. It runs in an opaque origin, so it can't read Classora's storage (sign-in tokens), cookies or pages, and can't navigate the site. Never add `allow-same-origin` or `allow-top-navigation` to the code sandbox.
+  - Pages that forbid framing (e.g. Google Sites sends `X-Frame-Options: DENY`) can't be embedded by anyone: paste their embed code instead, or link to them.
 - **Safety:** everything is plain text and rendered as text, never HTML. `*word*` colours a word. The server checks every field, including links (https, mailto, tel or relative), image addresses (https, our uploads, or `/images/…`), colours, fonts, icons, reserved page addresses and size limits.
 - **Storage and publishing:** `tenants.site_draft_json` is autosaved by the editor (`PUT /admin/site/draft`). `POST /admin/site/publish` copies it to `site_json`, which is what visitors get from `GET /public/site` as `doc`. The theme's main colour and logo also become the institute's brand colour and logo for the portals. If an institute has no document yet, the frontend shows `defaultSiteDoc()`, built from its details.
 - **Rendering:** `frontend/src/site/render.tsx` (`SiteView`) renders a document. Styles are `site.css`, ported from the Classora design, plus `site-extra.css`. Breakpoints are **container queries** on the site itself, so the editor's phone and tablet previews match a real phone exactly. Theme values arrive as CSS variables (`--site-primary`…).

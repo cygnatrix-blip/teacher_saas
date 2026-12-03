@@ -22,6 +22,7 @@ export const SECTION_CATALOG: { type: SectionType; label: string; description: s
   { type: "imageText", label: "Image + text", description: "A photo beside a heading, text and a button", icon: "Image" },
   { type: "gallery", label: "Photo gallery", description: "A grid of photos with captions", icon: "Images" },
   { type: "contact", label: "Contact & enquiry form", description: "Address, phone, map link and an enquiry form", icon: "Mail" },
+  { type: "embed", label: "Embed / simulation", description: "A video, map, form, PhET or GeoGebra, or your own HTML code", icon: "Code" },
 ]
 
 const enquiry = { kind: "enquiry" } as const
@@ -135,6 +136,7 @@ export function sectionDefaults<T extends SectionType>(type: T, t?: Pick<Tenant,
     imageText: { kicker: "Our campus", heading: "A calm place to learn", text: "Bright classrooms, a library and quiet study rooms, a short walk from the metro.", imageUrl: "/images/institute-classroom.webp", imageSide: "right", button: { label: "Visit us", link: enquiry } },
     gallery: { kicker: "Life at the institute", heading: "Gallery", images: [] },
     contact: { kicker: "Get in touch", heading: "Visit us or send a message", text: "We reply within one working day.", showForm: true, mapUrl: "" },
+    embed: { kicker: "", heading: "Simulation", text: "", mode: "code", url: "", code: "", height: 640, width: "wide", title: "" },
   }
   return structuredClone(d[type]) as SectionPropsMap[T]
 }

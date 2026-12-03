@@ -14,7 +14,34 @@
 import { z } from 'zod';
 
 export const SITE_DOC_VERSION = 2;
-export const SITE_DOC_MAX_BYTES = 400_000;
+export const SITE_DOC_MAX_BYTES = 1_500_000;
+/** Pasted embed code (a simulation, a widget). It runs in a sandboxed frame, see EMBED below. */
+export const EMBED_CODE_MAX = 200_000;
+
+/**
+ * Embeds. Two kinds, both safe for a site that shares its address with the portals:
+ *  - url:  only from services built to be embedded (list below), shown in an iframe;
+ *  - code: the institute's own HTML/JS, shown with <iframe sandbox="allow-scripts …" srcdoc>
+ *          and NO allow-same-origin: it runs in an opaque origin, so it can't read Classora's
+ *          storage, cookies or pages, and can't navigate the site.
+ */
+export const EMBED_HOSTS = [
+  'www.youtube.com', 'youtube.com', 'youtu.be', 'www.youtube-nocookie.com', 'player.vimeo.com', 'vimeo.com',
+  'www.google.com', 'maps.google.com', 'docs.google.com', 'drive.google.com', 'calendar.google.com',
+  'phet.colorado.edu', 'www.geogebra.org', 'geogebra.org', 'www.desmos.com', 'h5p.org', 'h5p.com',
+  'scratch.mit.edu', 'codepen.io', 'www.canva.com', 'padlet.com', 'www.loom.com', 'app.wizer.me', 'wordwall.net', 'quizizz.com',
+];
+export function embedUrlAllowed(u: string) {
+  try {
+    const url = new URL(u);
+    if (url.protocol !== 'https:') return false;
+    const host = url.hostname.toLowerCase();
+    if (host === 'www.google.com' || host === 'maps.google.com') return url.pathname.startsWith('/maps/embed');
+    return EMBED_HOSTS.includes(host) || host.endsWith('.h5p.com');
+  } catch {
+    return false;
+  }
+}
 
 export const FONTS = ['Manrope', 'DM Sans', 'Inter', 'Poppins', 'Nunito', 'Mukta', 'Lora', 'Merriweather', 'Playfair Display'] as const;
 export const ICONS = ['award', 'book', 'check', 'play', 'target', 'users', 'star', 'clock', 'globe', 'chart', 'calendar', 'message', 'spark', 'shield'] as const;
@@ -88,6 +115,15 @@ const sectionProps = {
   imageText: z.object({ kicker: text(80), heading: text(160), text: text(2000), imageUrl, imageSide: z.enum(['left', 'right']), button }).partial(),
   gallery: z.object({ kicker: text(80), heading: text(160), images: z.array(z.object({ id, url: imageUrl, caption: text(120) }).partial()).max(24) }).partial(),
   contact: z.object({ kicker: text(80), heading: text(160), text: text(400), showForm: z.boolean(), mapUrl: z.union([href, z.literal('')]) }).partial(),
+  embed: z.object({
+    kicker: text(80), heading: text(160), text: text(500),
+    mode: z.enum(['url', 'code']),
+    url: z.string().max(1000).refine((v) => v === '' || embedUrlAllowed(v), 'This site can’t be embedded. Use YouTube, Google Maps/Forms/Slides/Docs, PhET, GeoGebra, Desmos, H5P… or paste embed code'),
+    code: z.string().max(EMBED_CODE_MAX, 'Embed code is too long (200,000 characters at most)'),
+    height: z.number().int().min(200).max(2000),
+    width: z.enum(['normal', 'wide', 'full']),
+    title: text(120),
+  }).partial(),
 } as const;
 export type SectionType = keyof typeof sectionProps;
 export const SECTION_TYPES = Object.keys(sectionProps) as SectionType[];
