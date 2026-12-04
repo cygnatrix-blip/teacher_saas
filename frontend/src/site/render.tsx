@@ -1001,7 +1001,7 @@ function EnquiryForm({ c, source, interest: initial, onDone }: { c: Ctx; source:
       <div>
         <label>
           Mobile number
-          <input required inputMode="tel" autoComplete="tel" pattern="\+?[0-9 ()-]{8,20}" placeholder="+91 98765 43210" value={f.phone} onChange={set("phone")} />
+          <input required inputMode="tel" autoComplete="tel" pattern="\+?[0-9 \(\)\-]{8,20}" placeholder="+91 98765 43210" value={f.phone} onChange={set("phone")} />
         </label>
         <label>
           Current class
@@ -1029,7 +1029,7 @@ function EnquiryForm({ c, source, interest: initial, onDone }: { c: Ctx; source:
         <input type="email" autoComplete="email" maxLength={191} value={f.email} onChange={set("email")} />
       </label>
       {/* Honeypot: hidden from people, bots fill it. */}
-      <input className="site-hp" tabIndex={-1} autoComplete="off" aria-hidden="true" value={f.website} onChange={set("website")} />
+      <input className="site-hp" type="text" name="company_website" tabIndex={-1} autoComplete="new-password" aria-hidden="true" hidden value={f.website} onChange={set("website")} />
       {error && (
         <p className="site-form-error" role="alert">
           {error}

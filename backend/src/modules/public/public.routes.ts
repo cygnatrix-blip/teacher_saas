@@ -41,10 +41,16 @@ export async function publicRoutes(app: FastifyInstance) {
     const tenantId = req.tenant!.id;
     const { allowed, retryAfter } = await hitLimit(`enquiry:${tenantId}:${req.ip}`, 5, 600);
     if (!allowed) throw new AppError(429, 'TOO_MANY_ENQUIRIES', `You already sent a few. Try again in ${Math.ceil(retryAfter / 60)} min.`);
-    if (b.website) return reply.status(201).send({ ok: true }); // bot: pretend it worked
-    const { website: _hp, ...data } = b;
-    const e = await req.db!.enquiry.create({ data: data as never });
-    void notify.newEnquiry(tenantId, e.id);
+    const { website: trap, ...data } = b;
+    // The hidden "website" field is a bot trap. Browser autofill can fill it too, so never
+    // throw an enquiry away: keep it as a closed, flagged enquiry the team can still see,
+    // and only skip the email.
+    const suspected = Boolean(trap);
+    const e = await req.db!.enquiry.create({
+      data: { ...data, ...(suspected ? { status: 'closed', note: 'Flagged as possible spam (hidden field was filled). Reopen it if it is real.' } : {}) } as never,
+    });
+    if (suspected) req.log.warn({ enquiryId: e.id, tenantId }, 'enquiry flagged as possible spam');
+    else void notify.newEnquiry(tenantId, e.id);
     return reply.status(201).send({ ok: true });
   });
 }

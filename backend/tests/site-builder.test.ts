@@ -133,11 +133,16 @@ describe('website enquiries', () => {
     const ok = await send({ name: 'Priya Mehra', phone: '+91 98765 43210', studentClass: 'Class 11', interest: 'JEE', source: 'home' });
     expect(ok.statusCode, ok.body).toBe(201);
     expect((await send({ name: 'x', phone: '12' })).statusCode).toBe(400);
-    // Honeypot filled: looks fine to the bot, nothing stored.
-    expect((await send({ name: 'Bot Bot', phone: '+91 90000 00000', website: 'http://spam' })).statusCode).toBe(201);
+    // Hidden field filled (a bot, or browser autofill): still kept, but closed and flagged, no email.
+    expect((await send({ name: 'Maybe Bot', phone: '+91 90000 00000', website: 'http://spam' })).statusCode).toBe(201);
 
     const owner = auth(T.token, T.host);
-    const list = (await app.inject({ method: 'GET', url: '/api/v1/admin/enquiries', headers: owner })).json();
+    const flagged = (await app.inject({ method: 'GET', url: '/api/v1/admin/enquiries?status=closed', headers: owner })).json();
+    expect(flagged.items).toHaveLength(1);
+    expect(flagged.items[0]).toMatchObject({ name: 'Maybe Bot', status: 'closed' });
+    expect(flagged.items[0].note).toContain('possible spam');
+    expect(await prisma.emailOutbox.count({ where: { tenantId: T.tenant.id, template: 'tenant.enquiry' } })).toBe(0);
+    const list = (await app.inject({ method: 'GET', url: '/api/v1/admin/enquiries?status=new', headers: owner })).json();
     expect(list.items).toHaveLength(1);
     expect(list.items[0]).toMatchObject({ name: 'Priya Mehra', interest: 'JEE', status: 'new' });
     expect(list.counts.new).toBe(1);
