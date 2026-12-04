@@ -34,7 +34,7 @@ const sign = (fileId: string, userId: string, exp: number) => createHmac('sha256
 export async function saveUpload(req: FastifyRequest, purpose: FilePurpose): Promise<StoredFile> {
   const part = await req.file({ limits: { fileSize: env.MAX_UPLOAD_MB * 1048576, files: 1 } });
   if (!part) throw Errors.badRequest('Choose a file to upload');
-  const allowed = purpose === 'branding' ? BRANDING_TYPES : ALLOWED_TYPES;
+  const allowed = purpose === 'branding' || purpose === 'question' ? BRANDING_TYPES : ALLOWED_TYPES;
   const ext = part.filename.toLowerCase().split('.').pop() ?? '';
   if (!allowedExtensions(allowed).includes(ext)) {
     part.file.resume(); // drain
@@ -84,7 +84,7 @@ async function viewableStudents(_db: TenantDb, m: Membership): Promise<string[]>
 
 export async function canOpen(db: TenantDb, tenantId: string, userId: string | null, file: StoredFile): Promise<boolean> {
   if (file.deletedAt) return false;
-  if (file.purpose === 'branding') return true;
+  if (file.purpose === 'branding' || file.purpose === 'question') return true;
   if (!userId) return false;
   const m = await memberIn(db, tenantId, userId);
   if (!m || m.status !== 'active') return false;

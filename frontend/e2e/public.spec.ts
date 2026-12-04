@@ -58,3 +58,14 @@ test("enquiry form reaches the institute's Enquiries inbox", async ({ page, isMo
   await page.getByRole("tab", { name: /Contacted/ }).click()
   await expect(page.locator(".enquiry-card", { hasText: name })).toBeVisible()
 })
+
+test("phone: the hamburger menu opens and closes on the Classora landing page", async ({ page, isMobile }) => {
+  test.skip(!isMobile, "phone layout")
+  await page.goto("/")
+  await page.getByRole("button", { name: "Open menu" }).click()
+  const menu = page.locator(".sx-nav-links.sx-is-open")
+  await expect(menu).toBeVisible()
+  await expect(menu.getByRole("link", { name: "Pricing" })).toBeVisible()
+  await page.getByRole("button", { name: "Close menu" }).click()
+  await expect(menu).toHaveCount(0)
+})

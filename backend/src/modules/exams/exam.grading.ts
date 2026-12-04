@@ -7,11 +7,13 @@ import type { ExamQuestionType } from '@prisma/client';
 
 export interface ExamOption {
   id: string;
+  /** May be empty when the option is an image. May contain $…$ maths. */
   text: string;
+  imageUrl?: string | null;
 }
 
 export type AnswerKey =
-  | { correct: string[] } // single_choice, multiple_choice, true_false
+  | { correct: string[]; partial?: boolean } // single_choice, multiple_choice (partial marking), true_false
   | { value: number; tolerance: number } // numeric
   | { accepted: string[]; caseSensitive: boolean } // short_text
   | null; // descriptive
@@ -89,7 +91,9 @@ export interface GradeResult {
 /**
  * Auto-grades one answer.
  *  - blank → 0, never negative
- *  - multiple_choice is all-or-nothing (the exact set of correct options)
+ *  - multiple_choice is all-or-nothing (the exact set of correct options), unless the
+ *    question uses partial marking (JEE Advanced style): only correct options picked,
+ *    but not all of them → marks × picked/correct; any wrong option → −negativeMarks
  *  - wrong → −negativeMarks
  *  - descriptive → needs manual grading (marks null), unless blank (0)
  */
@@ -102,6 +106,10 @@ export function gradeAnswer(q: GradableQuestion, r: ExamResponse | null | undefi
   if (isChoice(q.type) && key && 'correct' in key && r && 'selected' in r) {
     const want = new Set(key.correct);
     correct = r.selected.length === want.size && r.selected.every((s) => want.has(s));
+    if (!correct && q.type === 'multiple_choice' && key.partial && r.selected.every((s) => want.has(s))) {
+      // Some, not all, of the correct options and nothing wrong: proportional credit.
+      return { isCorrect: false, marks: round2((q.marks * r.selected.length) / want.size) };
+    }
   } else if (q.type === 'numeric' && key && 'value' in key && r && 'value' in r) {
     correct = Math.abs(r.value - key.value) <= key.tolerance + 1e-9;
   } else if (q.type === 'short_text' && key && 'accepted' in key && r && 'text' in r) {

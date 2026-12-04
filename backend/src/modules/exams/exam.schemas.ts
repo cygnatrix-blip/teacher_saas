@@ -8,21 +8,30 @@ export const LIMITS = { MAX_QUESTIONS };
 
 const marks = z.number().min(0.25).max(100).transform(round2);
 const negative = z.number().min(0).max(100).default(0).transform(round2);
-const httpsUrl = z.string().url().max(1000).refine((u) => u.startsWith('https://'), 'Use an https:// link');
+/** An https:// image, or one uploaded to Classora (/api/v1/[t/<slug>/]files/<id>/public). */
+const imageUrl = z
+  .string()
+  .trim()
+  .max(1000)
+  .refine((u) => /^https:\/\/[^\s"'<>]+$/.test(u) || /^\/api\/v1\/(t\/[a-z0-9-]+\/)?files\/[0-9a-f-]{36}\/public$/.test(u), 'Upload the image, or use an https:// link');
 
 const common = {
   text: z.string().trim().min(1).max(5000),
-  imageUrl: httpsUrl.nullable().optional(),
+  imageUrl: imageUrl.nullable().optional(),
   marks,
   negativeMarks: negative,
   explanation: z.string().trim().max(5000).nullable().optional(),
 };
 
-const optionInput = z.object({
-  id: z.string().regex(/^[a-z0-9]{1,16}$/).optional(),
-  text: z.string().trim().min(1).max(1000),
-  correct: z.boolean().default(false),
-});
+const optionInput = z
+  .object({
+    id: z.string().regex(/^[a-z0-9]{1,16}$/).optional(),
+    /** May be empty when the option is an image. */
+    text: z.string().trim().max(1000).default(''),
+    imageUrl: imageUrl.nullable().optional(),
+    correct: z.boolean().default(false),
+  })
+  .refine((o) => o.text || o.imageUrl, { message: 'Each option needs text or an image', path: ['text'] });
 const options = z.array(optionInput).min(2).max(10);
 
 /**
@@ -33,7 +42,13 @@ const options = z.array(optionInput).min(2).max(10);
 export const questionInput = z
   .discriminatedUnion('type', [
     z.object({ type: z.literal('single_choice'), ...common, options }),
-    z.object({ type: z.literal('multiple_choice'), ...common, options }),
+    z.object({
+      type: z.literal('multiple_choice'),
+      ...common,
+      options,
+      /** JEE Advanced style: credit for some correct options when no wrong one is picked. */
+      partialMarking: z.boolean().default(false),
+    }),
     z.object({ type: z.literal('true_false'), ...common, correct: z.boolean() }),
     z.object({ type: z.literal('numeric'), ...common, answer: z.number().finite(), tolerance: z.number().min(0).default(0) }),
     z.object({
@@ -50,8 +65,8 @@ export const questionInput = z
       const n = q.options.filter((o) => o.correct).length;
       if (q.type === 'single_choice' && n !== 1) ctx.addIssue({ code: 'custom', path: ['options'], message: 'Mark exactly one correct option' });
       if (q.type === 'multiple_choice' && n < 1) ctx.addIssue({ code: 'custom', path: ['options'], message: 'Mark at least one correct option' });
-      const texts = q.options.map((o) => o.text.toLowerCase());
-      if (new Set(texts).size !== texts.length) ctx.addIssue({ code: 'custom', path: ['options'], message: 'Options must be different' });
+      const keys = q.options.map((o) => `${o.text.toLowerCase()}|${o.imageUrl ?? ''}`);
+      if (new Set(keys).size !== keys.length) ctx.addIssue({ code: 'custom', path: ['options'], message: 'Options must be different' });
     }
   });
 export type QuestionInput = z.infer<typeof questionInput>;
@@ -83,12 +98,13 @@ export function toQuestionData(q: QuestionInput): {
         let id = o.id && !used.has(o.id) ? o.id : newOptionId();
         while (used.has(id)) id = newOptionId();
         used.add(id);
-        return { id, text: o.text, correct: o.correct };
+        return { id, text: o.text, imageUrl: o.imageUrl ?? null, correct: o.correct };
       });
+      const partial = q.type === 'multiple_choice' && q.partialMarking;
       return {
         ...base,
-        options: opts.map(({ id, text }) => ({ id, text })),
-        answerKey: { correct: opts.filter((o) => o.correct).map((o) => o.id) },
+        options: opts.map(({ id, text, imageUrl: img }) => (img ? { id, text, imageUrl: img } : { id, text })),
+        answerKey: { correct: opts.filter((o) => o.correct).map((o) => o.id), ...(partial ? { partial: true } : {}) },
       };
     }
     case 'true_false':

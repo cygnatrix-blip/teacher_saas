@@ -6,6 +6,7 @@ import {
   type ComponentType,
   type ReactNode,
 } from "react"
+import { InstallAppButton } from "./pwa"
 import { Outlet, useLocation, useRouteError } from "react-router"
 import { Link, Navigate, NavLink, useNavigate, useTenantSlug } from "./tenant-router"
 import * as Icons from "./icons"
@@ -469,6 +470,7 @@ export function AppLayout() {
             </strong>
           </div>
           <div className="topbar-actions">
+            <InstallAppButton className="topbar-install" />
             <Link className="icon-button" to="/app/notices" aria-label="Notices">
               <Icon name="Bell" />
             </Link>
@@ -588,6 +590,7 @@ export function AdminLayout() {
             </small>
           </div>
           <div className="topbar-actions">
+            <InstallAppButton className="topbar-install" />
             <Link className="view-site" to="/">
               <Icon name="ExternalLink" size={15} /> View website
             </Link>
@@ -704,6 +707,7 @@ export function PlatformLayout() {
             </small>
           </div>
           <div className="topbar-actions">
+            <InstallAppButton className="topbar-install" />
             <Link className="view-site" to="/">
               <Icon name="ExternalLink" size={15} /> View marketing site
             </Link>

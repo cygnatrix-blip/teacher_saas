@@ -988,6 +988,7 @@ enum FilePurpose {
   material // study material for a batch or everyone
   branding // logo / website images (public)
   document // other private documents
+  question // images in exam / question-bank questions (public by unguessable id, like branding)
 }
 
 model StoredFile {

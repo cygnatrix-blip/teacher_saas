@@ -10,6 +10,7 @@ import type { Course, SiteContent, Tenant } from "./data"
 import { AppContext, Logo } from "./ui"
 import { DomainTenantContext, useTenantSlug } from "./tenant-router"
 import { isSiteDoc, type SiteDoc } from "../site/types"
+import { useAppManifest } from "./pwa"
 
 /** Calls a tenant-scoped endpoint: /api/v1/t/<slug>/... */
 export const tenantApi = <T,>(slug: string, method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE", path: string, body?: unknown) =>
@@ -138,6 +139,11 @@ export function TenantRoute() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [slug])
+
+  useAppManifest(
+    state.status === "ready" ? (onOwnDomain ? "/api/v1/public/manifest.webmanifest" : `/api/v1/t/${encodeURIComponent(slug)}/public/manifest.webmanifest`) : null,
+    state.status === "ready" ? (state.tenant.doc?.theme.primary ?? state.tenant.color) : undefined,
+  )
 
   useEffect(() => {
     if (state.status !== "ready") return

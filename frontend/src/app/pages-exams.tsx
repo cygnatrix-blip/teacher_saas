@@ -13,6 +13,8 @@ import { Drawer, Loadable, fmtDate, useAction, useTenantCall, useTenantData, typ
 import { LoadError } from "./pages-app"
 import { Link, useNavigate, useTenantSlug } from "./tenant-router"
 import { Badge, Button, EmptyState, Icon, PageHeader, StatCard, useAdminAccess, useApp } from "./ui"
+import { ImageUpload, MathField, OptionContent, ResponseView } from "./exam-content"
+import { MathText } from "./math"
 
 // ── Shapes ──────────────────────────────────────────────────────────────
 type QType = "single_choice" | "multiple_choice" | "true_false" | "numeric" | "short_text" | "descriptive"
@@ -47,6 +49,7 @@ interface ExamRow {
 interface Option {
   id: string
   text: string
+  imageUrl?: string | null
   correct?: boolean
 }
 
@@ -65,6 +68,7 @@ interface TeacherQuestion {
   tolerance?: number
   acceptedAnswers?: string[]
   caseSensitive?: boolean
+  partialMarking?: boolean
   bankItemId?: string | null
   // Question bank only
   subject?: string | null
@@ -181,12 +185,6 @@ function PhaseBadge({ phase }: { phase: Phase }) {
 }
 
 /** Renders what a student answered, in words. */
-function responseText(r: Response | null, options: Option[] | null | undefined) {
-  if (isBlank(r)) return "Not answered"
-  if (r && "selected" in r) return r.selected.map((id) => options?.find((o) => o.id === id)?.text ?? id).join(", ")
-  if (r && "value" in r) return String(r.value)
-  return (r as { text: string }).text
-}
 
 // ═════════════════════════════════════════════════════════════════════════
 // Teacher: list
@@ -622,13 +620,13 @@ export function AdminExamDetail() {
                       </span>
                     )}
                   </header>
-                  <p className="q-text">{q.text}</p>
+                  <MathText as="p" className="q-text" text={q.text} />
                   {q.imageUrl && <img className="q-image" src={q.imageUrl} alt="" loading="lazy" />}
                   {q.options && (
                     <ul className="q-options">
                       {q.options.map((o) => (
                         <li key={o.id} className={o.correct ? "correct" : ""}>
-                          <Icon name={o.correct ? "CircleCheck" : "Circle"} size={15} /> {o.text}
+                          <Icon name={o.correct ? "CircleCheck" : "Circle"} size={15} /> <OptionContent o={o} />
                         </li>
                       ))}
                     </ul>
@@ -709,7 +707,7 @@ export function AdminExamDetail() {
 }
 
 // ── Question editor ──
-type OptionDraft = { id?: string; text: string; correct: boolean }
+type OptionDraft = { id?: string; text: string; imageUrl?: string; correct: boolean }
 
 type QuestionTarget = { kind: "exam"; examId: string } | { kind: "bank" }
 
@@ -734,7 +732,7 @@ function QuestionDrawer({
   const [explanation, setExplanation] = useState(question?.explanation ?? "")
   const [imageUrl, setImageUrl] = useState(question?.imageUrl ?? "")
   const [options, setOptions] = useState<OptionDraft[]>(
-    question?.options?.map((o) => ({ id: o.id, text: o.text, correct: Boolean(o.correct) })) ?? [
+    question?.options?.map((o) => ({ id: o.id, text: o.text, imageUrl: o.imageUrl ?? "", correct: Boolean(o.correct) })) ?? [
       { text: "", correct: true },
       { text: "", correct: false },
       { text: "", correct: false },
@@ -746,6 +744,7 @@ function QuestionDrawer({
   const [tolerance, setTolerance] = useState(String(question?.tolerance ?? 0))
   const [accepted, setAccepted] = useState((question?.acceptedAnswers ?? []).join("\n"))
   const [caseSensitive, setCaseSensitive] = useState(question?.caseSensitive ?? false)
+  const [partial, setPartial] = useState(question?.partialMarking ?? false)
   const [addAnother, setAddAnother] = useState(false)
   const [meta, setMeta] = useState({ subject: question?.subject ?? "", chapter: question?.chapter ?? "", difficulty: question?.difficulty ?? "" })
   const choice = type === "single_choice" || type === "multiple_choice"
@@ -773,9 +772,14 @@ function QuestionDrawer({
       }
       let body: Record<string, unknown>
       if (choice) {
-        const filled = options.filter((o) => o.text.trim())
-        if (filled.length < 2) throw new Error("Add at least two options")
-        body = { ...base, options: filled.map((o) => ({ ...(o.id ? { id: o.id } : {}), text: o.text.trim(), correct: o.correct })) }
+        const filled = options.filter((o) => o.text.trim() || o.imageUrl)
+        if (filled.length < 2) throw new Error("Add at least two options (text or image)")
+        if (!filled.some((o) => o.correct)) throw new Error("Tick the correct option")
+        body = {
+          ...base,
+          options: filled.map((o) => ({ ...(o.id ? { id: o.id } : {}), text: o.text.trim(), imageUrl: o.imageUrl || null, correct: o.correct })),
+          ...(type === "multiple_choice" ? { partialMarking: partial } : {}),
+        }
       } else if (type === "true_false") body = { ...base, correct: tf }
       else if (type === "numeric") {
         if (answer.trim() === "" || Number.isNaN(Number(answer))) throw new Error("Enter the correct number")
@@ -797,7 +801,7 @@ function QuestionDrawer({
         setText("")
         setExplanation("")
         setImageUrl("")
-        setOptions(options.map((_, i) => ({ text: "", correct: i === 0 })))
+        setOptions(options.map((_, i) => ({ text: "", imageUrl: "", correct: i === 0 })))
         setAnswer("")
         setAccepted("")
       }
@@ -839,10 +843,8 @@ function QuestionDrawer({
           ))}
         </select>
       </label>
-      <label>
-        Question
-        <textarea required rows={3} maxLength={5000} value={text} onChange={(e) => setText(e.target.value)} />
-      </label>
+      <MathField label="Question" value={text} onChange={setText} rows={4} maxLength={5000} required />
+      <ImageUpload label="Question image (optional): diagram, graph, figure" value={imageUrl} onChange={setImageUrl} />
       {choice && (
         <fieldset className="check-group">
           <legend>{type === "single_choice" ? "Options (tick the correct one)" : "Options (tick every correct one)"}</legend>
@@ -855,16 +857,24 @@ function QuestionDrawer({
                 checked={o.correct}
                 onChange={(e) => setOption(i, { correct: e.target.checked })}
               />
-              <input placeholder={`Option ${i + 1}`} maxLength={1000} value={o.text} onChange={(e) => setOption(i, { text: e.target.value })} />
+              <div className="option-edit">
+                <MathField compact label={null} ariaLabel={`Option ${i + 1}`} multiline={false} maxLength={1000} placeholder={o.imageUrl ? `Option ${i + 1} text (optional)` : `Option ${i + 1}`} value={o.text} onChange={(v) => setOption(i, { text: v })} />
+                <ImageUpload compact value={o.imageUrl ?? ""} onChange={(v) => setOption(i, { imageUrl: v })} />
+              </div>
               <button type="button" className="icon-button" aria-label="Remove option" disabled={options.length <= 2} onClick={() => setOptions(options.filter((_, k) => k !== i))}>
                 <Icon name="X" size={15} />
               </button>
             </div>
           ))}
           {options.length < 10 && (
-            <Button variant="ghost" icon="Plus" onClick={() => setOptions([...options, { text: "", correct: false }])}>
+            <Button variant="ghost" icon="Plus" onClick={() => setOptions([...options, { text: "", imageUrl: "", correct: false }])}>
               Add option
             </Button>
+          )}
+          {type === "multiple_choice" && (
+            <label className="check-line">
+              <input type="checkbox" checked={partial} onChange={(e) => setPartial(e.target.checked)} /> Partial marks (JEE Advanced style): picking some correct options and no wrong one earns part of the marks
+            </label>
           )}
         </fieldset>
       )}
@@ -913,14 +923,7 @@ function QuestionDrawer({
           <input type="number" min={0} max={100} step={0.25} value={negative} onChange={(e) => setNegative(e.target.value)} />
         </label>
       </div>
-      <label>
-        Image link (optional, https)
-        <input type="url" placeholder="https://…" value={imageUrl} onChange={(e) => setImageUrl(e.target.value)} />
-      </label>
-      <label>
-        Explanation (shown in the result, optional)
-        <textarea rows={2} maxLength={5000} value={explanation} onChange={(e) => setExplanation(e.target.value)} />
-      </label>
+      <MathField label="Explanation (shown in the result, optional)" value={explanation} onChange={setExplanation} rows={2} maxLength={5000} />
       {!question && (
         <label className="check-line">
           <input type="checkbox" checked={addAnother} onChange={(e) => setAddAnother(e.target.checked)} /> Add another after this one
@@ -1153,7 +1156,7 @@ function ExamResults({ examId }: { examId: string }) {
             {data.questions.map((q, i) => (
               <div key={q.id}>
                 <span className="q-number">Q{i + 1}</span>
-                <span className="q-analysis-text">{q.text}</span>
+                <MathText className="q-analysis-text" text={q.text} />
                 <span className="bar">
                   <i style={{ width: `${q.correctPercent ?? 0}%` }} className={(q.correctPercent ?? 0) < 40 ? "low" : ""} />
                 </span>
@@ -1241,10 +1244,11 @@ function AttemptDrawer({ examId, attemptId, onClose, onDone }: { examId: string;
             </Badge>
             <small>out of {marksText(a.question.marks)}</small>
           </header>
-          <p className="q-text">{a.question.text}</p>
+          <MathText as="p" className="q-text" text={a.question.text} />
+          {a.question.imageUrl && <img className="q-image" src={a.question.imageUrl} alt="" loading="lazy" />}
           <p className="answer-given">
             <small>Answer</small>
-            {responseText(a.response, a.question.options)}
+            <ResponseView r={a.response} options={a.question.options} />
           </p>
           <div className="two-col">
             <label>
@@ -1490,14 +1494,49 @@ export function ExamTakePage() {
 
 type Finished = { resultsVisible: boolean; auto: boolean; reason?: string | null }
 
-function ExamRunner({ view, onFinished }: { view: AttemptView; onFinished: (d: Finished) => void }) {
+/**
+ * What the exam screen keeps on this device until the attempt ends, so a reload, a crash
+ * or a lost connection loses nothing: answers not yet saved, "marked for review", visited.
+ */
+type LocalAttempt = { pending: Record<string, Response | null>; flagged: string[]; visited: string[] }
+const localKey = (attemptId: string) => `classora-exam-${attemptId}`
+function readLocal(attemptId: string): LocalAttempt {
+  try {
+    const v = JSON.parse(localStorage.getItem(localKey(attemptId)) || "null") as LocalAttempt | null
+    return { pending: v?.pending ?? {}, flagged: v?.flagged ?? [], visited: v?.visited ?? [] }
+  } catch {
+    return { pending: {}, flagged: [], visited: [] }
+  }
+}
+function writeLocal(attemptId: string, v: LocalAttempt | null) {
+  try {
+    if (v) localStorage.setItem(localKey(attemptId), JSON.stringify(v))
+    else localStorage.removeItem(localKey(attemptId))
+  } catch {
+    /* private mode / full storage: the server copy still works */
+  }
+}
+
+function ExamRunner({ view, onFinished: finish }: { view: AttemptView; onFinished: (d: Finished) => void }) {
+  const local = useMemo(() => readLocal(view.attempt.id), [view.attempt.id])
+  // The attempt is over: forget this device's copy.
+  const onFinished = useCallback(
+    (d: Finished) => {
+      writeLocal(view.attempt.id, null)
+      finish(d)
+    },
+    [finish, view.attempt.id],
+  )
   const call = useTenantCall()
   const slug = useTenantSlug()!
   const [awayNotice, setAwayNotice] = useState<string | null>(null)
   const base = `/me/exams/${view.exam.id}/attempts/${view.attempt.id}`
-  const [responses, setResponses] = useState<Record<string, Response | null>>(view.responses)
+  // Answers given here but not saved yet (e.g. offline, then the page reloaded) win.
+  const [responses, setResponses] = useState<Record<string, Response | null>>(() => ({ ...view.responses, ...local.pending }))
   const [index, setIndex] = useState(0)
-  const [flagged, setFlagged] = useState<Set<string>>(new Set())
+  const [flagged, setFlagged] = useState<Set<string>>(() => new Set(local.flagged))
+  const [visited, setVisited] = useState<Set<string>>(() => new Set([...local.visited, view.questions[0]?.id].filter(Boolean) as string[]))
+  const [timeNotice, setTimeNotice] = useState<string | null>(null)
   const [saveState, setSaveState] = useState<SaveState>("saved")
   const [confirming, setConfirming] = useState(false)
   const [submitting, setSubmitting] = useState(false)
@@ -1508,7 +1547,7 @@ function ExamRunner({ view, onFinished }: { view: AttemptView; onFinished: (d: F
   const deadline = new Date(view.attempt.deadlineAt).getTime()
   const [remaining, setRemaining] = useState(() => (deadline - (Date.now() + offset)) / 1000)
 
-  const dirty = useRef(new Map<string, number>()) // questionId → version
+  const dirty = useRef(new Map<string, number>(Object.keys(local.pending).map((qid) => [qid, 1]))) // questionId → version
   const latest = useRef(responses)
   latest.current = responses
   const finished = useRef(false)
@@ -1534,6 +1573,23 @@ function ExamRunner({ view, onFinished }: { view: AttemptView; onFinished: (d: F
       return false
     }
   }, [base, call, onFinished, view.exam.resultVisibility])
+
+  useEffect(() => {
+    if (finished.current) return
+    const pending: Record<string, Response | null> = {}
+    for (const qid of dirty.current.keys()) pending[qid] = responses[qid] ?? null
+    writeLocal(view.attempt.id, { pending, flagged: [...flagged], visited: [...visited] })
+  }, [responses, flagged, visited, saveState, view.attempt.id])
+  useEffect(() => {
+    const id = view.questions[index]?.id
+    if (id) setVisited((v) => (v.has(id) ? v : new Set(v).add(id)))
+  }, [index, view.questions])
+  // Back online: save straight away.
+  useEffect(() => {
+    const online = () => void flush()
+    window.addEventListener("online", online)
+    return () => window.removeEventListener("online", online)
+  }, [flush])
 
   // Debounced autosave + retry loop.
   useEffect(() => {
@@ -1572,6 +1628,8 @@ function ExamRunner({ view, onFinished }: { view: AttemptView; onFinished: (d: F
     const t = window.setInterval(() => {
       const left = (deadline - (Date.now() + offset)) / 1000
       setRemaining(left)
+      if (left <= 300 && left > 299) setTimeNotice("5 minutes left. Check your answers.")
+      if (left <= 60 && left > 59) setTimeNotice("1 minute left. Your answers are submitted automatically when time is up.")
       if (left <= 0 && !finished.current) void submit(true)
     }, 1000)
     return () => window.clearInterval(t)
@@ -1714,6 +1772,14 @@ function ExamRunner({ view, onFinished }: { view: AttemptView; onFinished: (d: F
           </div>
         </div>
       )}
+      {timeNotice && (
+        <div className="exam-away-notice exam-time-notice" role="alert">
+          <Icon name="Timer" size={16} /> {timeNotice}
+          <button className="icon-button" aria-label="Dismiss" onClick={() => setTimeNotice(null)}>
+            <Icon name="X" size={15} />
+          </button>
+        </div>
+      )}
       {awayNotice && (
         <div className="exam-away-notice" role="alert">
           <Icon name="TriangleAlert" size={16} /> {awayNotice}
@@ -1732,7 +1798,7 @@ function ExamRunner({ view, onFinished }: { view: AttemptView; onFinished: (d: F
               {marksText(q.marks)} marks{q.negativeMarks ? ` · −${marksText(q.negativeMarks)} if wrong` : ""} · {TYPE_LABEL[q.type]}
             </small>
           </div>
-          <p className="q-text">{q.text}</p>
+          <MathText as="p" className="q-text" text={q.text} />
           {q.imageUrl && <img className="q-image" src={q.imageUrl} alt="" />}
           <AnswerInput question={q} value={r} onChange={(v) => answer(q.id, v)} />
           <div className="exam-nav">
@@ -1772,26 +1838,32 @@ function ExamRunner({ view, onFinished }: { view: AttemptView; onFinished: (d: F
         <aside className="exam-palette" aria-label="Questions">
           <small>Questions</small>
           <div>
-            {qs.map((x, i) => (
-              <button
-                key={x.id}
-                className={[i === index ? "current" : "", !isBlank(responses[x.id]) ? "answered" : "", flagged.has(x.id) ? "flagged" : ""].join(" ")}
-                onClick={() => setIndex(i)}
-                aria-label={`Question ${i + 1}${!isBlank(responses[x.id]) ? ", answered" : ""}${flagged.has(x.id) ? ", marked for review" : ""}`}
-              >
-                {i + 1}
-              </button>
-            ))}
+            {qs.map((x, i) => {
+              const done = !isBlank(responses[x.id])
+              const state = done && flagged.has(x.id) ? "answered-flagged" : flagged.has(x.id) ? "flagged" : done ? "answered" : visited.has(x.id) ? "skipped" : "unseen"
+              const words = { "answered-flagged": "answered and marked for review", flagged: "marked for review", answered: "answered", skipped: "not answered", unseen: "not visited" }[state]
+              return (
+                <button key={x.id} className={[i === index ? "current" : "", state].join(" ")} onClick={() => setIndex(i)} aria-label={`Question ${i + 1}, ${words}`} aria-current={i === index ? "step" : undefined}>
+                  {i + 1}
+                </button>
+              )
+            })}
           </div>
           <ul className="palette-legend">
             <li>
               <i className="answered" /> Answered
             </li>
             <li>
-              <i className="flagged" /> Marked
+              <i className="skipped" /> Not answered
             </li>
             <li>
-              <i /> Not answered
+              <i className="flagged" /> Marked for review
+            </li>
+            <li>
+              <i className="answered-flagged" /> Answered &amp; marked
+            </li>
+            <li>
+              <i className="unseen" /> Not visited
             </li>
           </ul>
         </aside>
@@ -1845,7 +1917,7 @@ function AnswerInput({ question, value, onChange }: { question: StudentQuestion;
                 }}
               >
                 <span className="option-key">{question.type === "true_false" ? (o.id === "true" ? "T" : "F") : String.fromCharCode(65 + i)}</span>
-                {o.text}
+                <OptionContent o={o} />
               </button>
             )
           })}
@@ -1922,7 +1994,7 @@ export function ExamResultPage() {
   const correctText = (r: ResultData["review"][number]) => {
     const c = r.correctAnswer
     if (!c) return null
-    if (c.selected) return c.selected.map((sid) => r.question.options?.find((o) => o.id === sid)?.text ?? sid).join(", ")
+    if (c.selected) return <ResponseView r={{ selected: c.selected }} options={r.question.options} />
     if (c.value != null) return `${c.value}${c.tolerance ? ` (± ${c.tolerance})` : ""}`
     return c.accepted?.join(" / ") ?? null
   }
@@ -1971,10 +2043,11 @@ export function ExamResultPage() {
                     {r.marksAwarded != null ? marksText(r.marksAwarded) : "–"} / {marksText(r.question.marks)}
                   </span>
                 </header>
-                <p className="q-text">{r.question.text}</p>
+                <MathText as="p" className="q-text" text={r.question.text} />
+                {r.question.imageUrl && <img className="q-image" src={r.question.imageUrl} alt="" loading="lazy" />}
                 <p className="answer-given">
                   <small>Your answer</small>
-                  {responseText(r.response, r.question.options)}
+                  <ResponseView r={r.response} options={r.question.options} />
                 </p>
                 {correct && !r.isCorrect && (
                   <p className="answer-given correct">
@@ -1982,7 +2055,7 @@ export function ExamResultPage() {
                     {correct}
                   </p>
                 )}
-                {r.explanation && <p className="inline-note">{r.explanation}</p>}
+                {r.explanation && <MathText as="p" className="inline-note" text={r.explanation} />}
                 {r.feedback && (
                   <p className="inline-note">
                     <Icon name="MessageSquare" size={13} /> Teacher: {r.feedback}
@@ -2244,7 +2317,7 @@ function BankPickerDrawer({ examId, onClose, onDone }: { examId: string; onClose
                   {q.usedInExams ? ` · used in ${plural(q.usedInExams, "exam")}` : ""}
                 </small>
               </span>
-              <span className="q-text">{q.text}</span>
+              <MathText className="q-text" text={q.text} />
             </span>
           </label>
         ))}
@@ -2337,13 +2410,13 @@ export function AdminQuestionBank() {
                   </span>
                 )}
               </header>
-              <p className="q-text">{q.text}</p>
+              <MathText as="p" className="q-text" text={q.text} />
               {q.imageUrl && <img className="q-image" src={q.imageUrl} alt="" loading="lazy" />}
               {q.options && (
                 <ul className="q-options">
                   {q.options.map((o) => (
                     <li key={o.id} className={o.correct ? "correct" : ""}>
-                      <Icon name={o.correct ? "CircleCheck" : "Circle"} size={15} /> {o.text}
+                      <Icon name={o.correct ? "CircleCheck" : "Circle"} size={15} /> <OptionContent o={o} />
                     </li>
                   ))}
                 </ul>

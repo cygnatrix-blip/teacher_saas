@@ -40,6 +40,36 @@ describe('gradeAnswer', () => {
     expect(gradeAnswer(m, { selected: ['a', 'b', 'c'] }).marks).toBe(-1);
   });
 
+  it('multiple choice with partial marking (JEE Advanced style)', () => {
+    const m = q({ type: 'multiple_choice', options: [...opts, { id: 'd', text: 'D' }], answerKey: { correct: ['a', 'c', 'd'], partial: true } });
+    expect(gradeAnswer(m, { selected: ['a', 'c', 'd'] })).toEqual({ isCorrect: true, marks: 4 });
+    expect(gradeAnswer(m, { selected: ['a', 'c'] })).toEqual({ isCorrect: false, marks: 2.67 }); // 2 of 3 correct, nothing wrong
+    expect(gradeAnswer(m, { selected: ['d'] })).toEqual({ isCorrect: false, marks: 1.33 });
+    expect(gradeAnswer(m, { selected: ['a', 'b'] })).toEqual({ isCorrect: false, marks: -1 }); // any wrong option: negative
+    expect(gradeAnswer(m, { selected: [] })).toEqual({ isCorrect: false, marks: 0 });
+  });
+
+  it('options can be images, with or without text; maths stays as typed', () => {
+    const img = '/api/v1/t/rahulsir/files/0f8fad5b-d9cb-469f-a165-70867728950e/public';
+    const parsed = questionInput.parse({
+      type: 'multiple_choice', text: 'Which is $\\frac{1}{2}$?', marks: 4, partialMarking: true,
+      options: [{ imageUrl: img, correct: true }, { text: '$0.5$', correct: true }, { text: '2' }],
+    });
+    const d = toQuestionData(parsed);
+    expect(d.text).toBe('Which is $\\frac{1}{2}$?');
+    expect(d.options![0]).toMatchObject({ text: '', imageUrl: img });
+    expect(d.options![2]).not.toHaveProperty('imageUrl');
+    expect(d.answerKey).toMatchObject({ correct: [d.options![0].id, d.options![1].id], partial: true });
+    // Neither text nor image: refused. Unsafe image links: refused.
+    expect(questionInput.safeParse({ type: 'single_choice', text: 'x', marks: 1, options: [{ text: '', correct: true }, { text: 'b' }] }).success).toBe(false);
+    for (const bad of ['http://x.test/a.png', 'javascript:alert(1)', '/api/v1/files/not-a-uuid/public', 'data:image/png;base64,AAA']) {
+      expect(questionInput.safeParse({ type: 'single_choice', text: 'x', marks: 1, imageUrl: bad, options: [{ text: 'a', correct: true }, { text: 'b' }] }).success, bad).toBe(false);
+    }
+    // Partial marking is only for multiple choice; single choice ignores it.
+    const sc = toQuestionData(questionInput.parse({ type: 'single_choice', text: 'x', marks: 1, options: [{ text: 'a', correct: true }, { text: 'b' }] }));
+    expect(sc.answerKey).not.toHaveProperty('partial');
+  });
+
   it('numeric uses the tolerance', () => {
     const n = q({ type: 'numeric', options: null, answerKey: { value: 9.81, tolerance: 0.01 }, negativeMarks: 0 });
     expect(gradeAnswer(n, { value: 9.8 }).isCorrect).toBe(true);

@@ -158,3 +158,19 @@
 /* The Classora wordmark sits on the dark sidebars. */
 .admin-sidebar .logo, .platform-sidebar .logo, .admin-sidebar .logo-dark { color: #fff; }
 .drawer > .drawer-actions { margin-top: auto; padding: 0 24px 24px; justify-content: flex-end; }
+
+/* Install as an app (PWA) */
+.install-app { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--radius-md); background: #fff; color: var(--brand); font-size: var(--text-sm); font-weight: 700; cursor: pointer; }
+.install-app:hover { border-color: var(--brand); background: var(--brand-soft); }
+.topbar-install span { white-space: nowrap; }
+@media (max-width: 560px) { .topbar-install span { display: none; } .topbar-install { width: 36px; padding: 0; justify-content: center; } }
+.install-help-backdrop { position: fixed; inset: 0; z-index: 200; display: grid; place-items: end center; padding: 16px; background: #0d173866; }
+.install-help { width: min(440px, 100%); padding: 22px; border-radius: 16px; background: #fff; color: #12223f; box-shadow: 0 30px 80px #0f172a40; font-family: system-ui, sans-serif; }
+.install-help h2 { margin: 0 0 10px; font-size: 18px; }
+.install-help ol { display: grid; gap: 10px; margin: 0 0 16px; padding-left: 20px; font-size: 15px; line-height: 1.5; }
+.install-help svg { vertical-align: -2px; }
+.install-help .btn { width: 100%; }
+/* On the institute website and the Classora landing page */
+.academy .site-install, .saas .sx-install { border-color: color-mix(in srgb, var(--coral, #533afd) 40%, white); color: var(--coral, #533afd); background: #fff; }
+.academy .site-install.footer { min-height: 32px; border-color: #ffffff30; background: transparent; color: #fff; }
+.academy .site-footer-end { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }

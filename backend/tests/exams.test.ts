@@ -141,6 +141,42 @@ describe('online exams', () => {
     expect(JSON.stringify(ranked)).not.toContain('S1'); // no names of classmates
   });
 
+  it('question images: upload by question writers, shown to students by link; option images reach the student', async () => {
+    const png = Buffer.from('89504e470d0a1a0a0000000d4948445200000001000000010806000000' + '1f15c4890000000d49444154789c6360000002000001e221bc330000000049454e44ae426082', 'hex');
+    const upload = async (token: string) => {
+      const boundary = 'x' + Date.now();
+      const body = Buffer.concat([
+        Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="q.png"\r\nContent-Type: image/png\r\n\r\n`),
+        png,
+        Buffer.from(`\r\n--${boundary}--\r\n`),
+      ]);
+      return app.inject({ method: 'POST', url: '/api/v1/files?purpose=question', headers: { ...auth(token, T.host), 'content-type': `multipart/form-data; boundary=${boundary}` }, payload: body });
+    };
+    expect((await upload(s1.token)).statusCode).toBe(403); // students can't
+    const up = await upload(T.token);
+    expect(up.statusCode, up.body).toBe(201);
+    const url = up.json().publicUrl as string;
+    expect(url).toMatch(/\/files\/[0-9a-f-]{36}\/public$/);
+    const img = await app.inject({ method: 'GET', url, headers: { host: T.host } });
+    expect(img.statusCode).toBe(200);
+    expect(img.headers['content-type']).toContain('image/png');
+
+    const examId = (await req('POST', '/admin/exams', T.token, {
+      title: 'Images', durationMinutes: 10, startsAt: new Date(Date.now() - HOUR).toISOString(), endsAt: new Date(Date.now() + HOUR).toISOString(), batchIds: [batchId],
+    })).json().exam.id as string;
+    const add = await req('POST', `/admin/exams/${examId}/questions`, T.token, {
+      type: 'single_choice', text: 'Pick the graph of $y=x^2$', imageUrl: url, marks: 4,
+      options: [{ imageUrl: url, correct: true }, { text: 'A straight line' }],
+    });
+    expect(add.statusCode, add.body).toBe(201);
+    expect((await req('POST', `/admin/exams/${examId}/publish`, T.token)).statusCode).toBe(200);
+    const start = (await req('POST', `/me/exams/${examId}/start`, s1.token)).json();
+    const sq = start.questions[0];
+    expect(sq).toMatchObject({ text: 'Pick the graph of $y=x^2$', imageUrl: url });
+    expect(sq.options.find((o: { imageUrl?: string }) => o.imageUrl === url)).toBeTruthy();
+    expect(JSON.stringify(start)).not.toContain('answerKey'); // keys never reach students
+  });
+
   it('students outside the exam’s batches and other tenants cannot take it', async () => {
     const examId = await buildExam();
     await req('POST', `/admin/exams/${examId}/publish`, T.token);

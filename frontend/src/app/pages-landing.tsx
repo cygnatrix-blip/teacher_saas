@@ -5,6 +5,7 @@
 import { useEffect, useState, type ReactNode } from "react"
 import { Link } from "react-router"
 import { hasSession } from "./api"
+import { InstallAppButton } from "./pwa"
 import "./saas.css"
 
 type IconName =
@@ -221,6 +222,7 @@ export function ClassoraLanding() {
               Stories
             </a>
             <div className="sx-mobile-actions">
+              <InstallAppButton className="sx-install" />
               <Link to="/platform/login">{signedIn ? "Dashboard" : "Log in"}</Link>
               <Link className="sx-button sx-button-small" to="/teacher-signup" onClick={closeMenu}>
                 Start free <Icon name="arrow" size={16} />

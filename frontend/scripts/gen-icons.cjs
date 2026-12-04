@@ -14,7 +14,7 @@ function walk(dir) {
     if (fs.statSync(p).isDirectory()) walk(p)
     else if (/\.tsx?$/.test(f) && !p.endsWith(path.join("app", "icons.ts"))) {
       const s = fs.readFileSync(p, "utf8")
-      for (const m of s.matchAll(/["'`]([A-Z][A-Za-z0-9]+)["'`]/g)) names.add(m[1])
+      for (const m of s.matchAll(/["'`]([A-Z][A-Za-z0-9]*)["'`]/g)) names.add(m[1])
       for (const m of s.matchAll(/Icons\.([A-Z][A-Za-z0-9]+)/g)) names.add(m[1])
     }
   }

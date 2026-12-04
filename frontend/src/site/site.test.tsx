@@ -181,3 +181,10 @@ describe("SiteView", () => {
     expect(s["--site-r"]).toBe(0.25)
   })
 })
+
+describe("icon registry", () => {
+  it("includes one-letter icon names such as X (close buttons)", async () => {
+    const icons = await import("../app/icons")
+    for (const n of ["X", "Check", "Sigma", "ImagePlus", "Download"]) expect((icons as Record<string, unknown>)[n], n).toBeTruthy()
+  })
+})

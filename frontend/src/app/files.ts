@@ -22,7 +22,7 @@ export const ACCEPT_IMAGES = ".png,.jpg,.jpeg,.webp,.gif"
 export async function uploadFile(
   slug: string,
   file: File,
-  purpose: "material" | "document" | "branding",
+  purpose: "material" | "document" | "branding" | "question",
   onProgress?: (fraction: number) => void,
 ): Promise<{ file: UploadedFile; publicUrl?: string }> {
   try {
@@ -37,7 +37,7 @@ export async function uploadFile(
 function sendUpload(
   slug: string,
   file: File,
-  purpose: "material" | "document" | "branding",
+  purpose: "material" | "document" | "branding" | "question",
   onProgress?: (fraction: number) => void,
 ): Promise<{ file: UploadedFile; publicUrl?: string }> {
   if (file.size > MAX_UPLOAD_MB * 1048576) return Promise.reject(new Error(`The file is larger than ${MAX_UPLOAD_MB} MB.`))

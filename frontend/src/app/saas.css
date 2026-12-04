@@ -368,11 +368,11 @@
   place-items: center;
   border-radius: 9px;
 }
-.saas .sx-float-icon.green {
+.saas .sx-float-icon.sx-green {
   background: #e3f5ed;
   color: #26946d;
 }
-.saas .sx-float-icon.orange {
+.saas .sx-float-icon.sx-orange {
   background: #fff0e4;
   color: #d57446;
 }
@@ -507,7 +507,7 @@
   border: 1.5px solid currentColor;
   border-radius: 3px;
 }
-.saas .sx-dash-nav-item.active {
+.saas .sx-dash-nav-item.sx-active {
   background: #ffffff13;
   color: #fff;
 }
@@ -596,15 +596,15 @@
   place-items: center;
   border-radius: 7px;
 }
-.saas .sx-stat-symbol.blue {
+.saas .sx-stat-symbol.sx-blue {
   background: #edf1ff;
   color: var(--blue);
 }
-.saas .sx-stat-symbol.green {
+.saas .sx-stat-symbol.sx-green {
   background: #e8f7f0;
   color: #2c9b73;
 }
-.saas .sx-stat-symbol.orange {
+.saas .sx-stat-symbol.sx-orange {
   background: #fff0e7;
   color: #e17c4d;
 }
@@ -810,27 +810,27 @@
   place-items: center;
   border-radius: 11px;
 }
-.saas .sx-feature-icon.blue {
+.saas .sx-feature-icon.sx-blue {
   background: #edf1ff;
   color: #335eea;
 }
-.saas .sx-feature-icon.green {
+.saas .sx-feature-icon.sx-green {
   background: #e8f6ef;
   color: #2b9a70;
 }
-.saas .sx-feature-icon.orange {
+.saas .sx-feature-icon.sx-orange {
   background: #fff0e6;
   color: #de7a4b;
 }
-.saas .sx-feature-icon.violet {
+.saas .sx-feature-icon.sx-violet {
   background: #f0ecff;
   color: #7155d9;
 }
-.saas .sx-feature-icon.rose {
+.saas .sx-feature-icon.sx-rose {
   background: #ffedf0;
   color: #d85c72;
 }
-.saas .sx-feature-icon.cyan {
+.saas .sx-feature-icon.sx-cyan {
   background: #e7f5f6;
   color: #278892;
 }
@@ -984,7 +984,7 @@
   border-radius: 15px;
   padding: 35px;
 }
-.saas .sx-price-card.featured {
+.saas .sx-price-card.sx-featured {
   border: 2px solid var(--blue);
   box-shadow: 0 18px 45px #335eea1b;
 }
@@ -1101,7 +1101,7 @@
   place-items: center;
   transition: 0.25s;
 }
-.saas .sx-faq-item.open button i {
+.saas .sx-faq-item.sx-open button i {
   background: var(--blue);
   color: #fff;
   border-color: var(--blue);
@@ -1118,10 +1118,10 @@
   font-size: 12px;
   line-height: 1.7;
 }
-.saas .sx-faq-item.open .sx-faq-answer {
+.saas .sx-faq-item.sx-open .sx-faq-answer {
   grid-template-rows: 1fr;
 }
-.saas .sx-faq-item.open .sx-faq-answer p {
+.saas .sx-faq-item.sx-open .sx-faq-answer p {
   padding: 0 45px 22px 0;
 }
 
@@ -1159,7 +1159,7 @@
   bottom: -200px;
   box-shadow: 0 0 0 55px #ffffff0a;
 }
-.saas .sx-eyebrow.light {
+.saas .sx-eyebrow.sx-light {
   position: relative;
   z-index: 1;
   margin: 0 auto;
@@ -1340,7 +1340,7 @@
     border-radius: 14px;
     box-shadow: 0 20px 45px #1b2b471f;
   }
-  .saas .sx-nav-links.is-open {
+  .saas .sx-nav-links.sx-is-open {
     display: flex;
   }
   .saas .sx-nav-links > a {

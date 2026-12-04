@@ -9,6 +9,7 @@ import { Link as RRLink } from "react-router"
 import type { Course } from "../app/data"
 import { ApiError, api, errorMessage } from "../app/api"
 import { embedUrlAllowed, toEmbedUrl, type IconName, type MenuItem, type Section, type SectionPropsMap, type SiteDoc, type SiteLink, type SitePage } from "./types"
+import { InstallAppButton } from "../app/pwa"
 import "./site.css"
 import "./site-extra.css"
 
@@ -261,6 +262,7 @@ function Header({ c }: { c: Ctx }) {
               <NavItem key={m.id} item={m} c={c} close={close} />
             ))}
             <div className="academy-mobile-actions">
+              {c.mode === "live" && <InstallAppButton className="site-install" />}
               {h.showLogin && <RRLink to={`${c.base}/login`} onClick={(e) => c.mode === "edit" && e.preventDefault()}>{h.loginLabel || "Student login"}</RRLink>}
               {h.cta.label && (
                 <Go link={h.cta.link} c={c} className="academy-button small">
@@ -330,8 +332,11 @@ function Footer({ c }: { c: Ctx }) {
         <span>
           © {new Date().getFullYear()} {name}. All rights reserved.
         </span>
-        <span>
-          Powered by <a href="https://classora.cygnatrix.com" target="_blank" rel="noopener noreferrer">Classora</a>
+        <span className="site-footer-end">
+          {c.mode === "live" && <InstallAppButton className="site-install footer" label={`Install the ${(c.doc.theme.brandName || c.instituteName).slice(0, 24)} app`} />}
+          <span>
+            Powered by <a href="https://classora.cygnatrix.com" target="_blank" rel="noopener noreferrer">Classora</a>
+          </span>
         </span>
       </div>
     </footer>

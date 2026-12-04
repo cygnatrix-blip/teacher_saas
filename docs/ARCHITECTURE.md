@@ -285,6 +285,24 @@ draft ──publish──▶ published ──(window ends | Close now)──▶ 
 
 ---
 
+## 8a. Exam content: maths, chemistry and images (Dec 2026)
+
+- **Maths:** question, option and explanation text may contain LaTeX between `$…$` (inline) or `$$…$$` (on its own line). Chemistry uses mhchem: `$\ce{N2 + 3H2 <=> 2NH3}$`. A literal dollar sign is `\$`.
+  - The server stores the text as typed. The browser renders it with KaTeX (`frontend/src/app/math.tsx`, `trust: false`); everything outside `$…$` is plain text.
+  - KaTeX loads only with the exam screens.
+  - The editor's **Equation** button (`exam-content.tsx`, `MathField`) inserts common formulas at the cursor and shows a live preview.
+- **Images:**
+  - Questions and options can have an uploaded image. The upload uses `POST /files?purpose=question`; teachers and question setters can upload (`questions.manage` or `exams.manage`).
+  - Like logos, these images are served by unguessable id from `/files/<id>/public`. They're never listed anywhere, and students only receive the links inside an exam they've started.
+  - An option may be an image with no text. Options are stored as `{id, text, imageUrl?}`.
+- **Partial marking** (multiple correct, JEE Advanced style): `answerKey.partial = true`.
+  - Picking some correct options and no wrong one earns `marks × picked / correct`.
+  - Any wrong option earns `−negativeMarks`.
+  - A blank answer earns 0.
+- **Exam screen resilience:** unsaved answers, "marked for review" and visited questions are kept on the device (`localStorage`, per attempt, cleared when it ends). A reload, a crash or a lost connection loses nothing, and answers are re-sent when the browser comes back online.
+- **Palette:** follows the NTA convention: not visited, not answered, answered, marked for review, answered & marked.
+- **Time warnings:** at 5 minutes and at 1 minute left.
+
 ## 9. Payments and money
 
 - **Invoices** are generated monthly from enrolments (`feeService.generateInvoices`). This is idempotent through `UNIQUE(membership_id, batch_id, period)`. Per-student `fee_plans` override the batch fee.
@@ -430,6 +448,18 @@ pages[]       home ("" address) + custom pages (/about-us); each = ordered secti
   - The enquiry pop-up and the contact section post to `POST /public/enquiries`, with no account needed. Protection: a honeypot field and 5 per 10 minutes per visitor.
   - The team works them in Admin → Enquiries (`enquiries` table; statuses `new`, `contacted`, `closed`, plus a note).
   - The institute is emailed through its **own** SMTP when that is set up.
+
+## 10c. Install as an app (PWA)
+
+- **Classora:** `/manifest.webmanifest`, plus icons in `/icons/`.
+- **Each institute is its own app:** `GET …/public/manifest.webmanifest` and `…/public/app-icon.svg` (`backend/src/modules/public/app-manifest.ts`).
+  - The manifest carries the institute's name and theme colour, its logo (or a letter icon), and a start page of `/<slug>/` (or `/` on its own domain).
+  - `TenantRoute` switches the page's `<link rel="manifest">` to it.
+- **Service worker:** `frontend/public/sw.js`, registered in production only.
+  - Pages: network first, falling back to the last app shell offline.
+  - `/assets/*`: cache first.
+  - **The API is never cached.** Bump `VERSION` in sw.js to drop old caches.
+- **Install button:** `InstallAppButton` (`app/pwa.tsx`) uses the browser's install prompt on Android, Chrome and Edge. Safari on iPhone and iPad gets "Add to Home Screen" steps. The button hides once the app is installed.
 
 ## 11. Frontend
 

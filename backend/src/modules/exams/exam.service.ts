@@ -104,7 +104,11 @@ export function presentQuestionForTeacher(q: TeacherQuestionRow) {
   switch (q.type) {
     case 'single_choice':
     case 'multiple_choice':
-      return { ...base, options: (optionsOf(q) ?? []).map((o) => ({ ...o, correct: correct.has(o.id) })) };
+      return {
+        ...base,
+        options: (optionsOf(q) ?? []).map((o) => ({ ...o, correct: correct.has(o.id) })),
+        ...(q.type === 'multiple_choice' ? { partialMarking: Boolean(key && 'correct' in key && key.partial) } : {}),
+      };
     case 'true_false':
       return { ...base, correct: correct.has('true') };
     case 'numeric':

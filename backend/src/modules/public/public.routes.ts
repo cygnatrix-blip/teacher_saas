@@ -5,6 +5,7 @@ import { requireTenant } from '../../plugins/tenant';
 import { hitLimit } from '../../lib/cache';
 import { AppError } from '../../lib/errors';
 import { notify } from '../../services/notify.service';
+import { appManifestRoutes } from './app-manifest';
 import { publicService } from './public.service';
 
 const idParams = z.object({ id: z.string().uuid() });
@@ -33,6 +34,7 @@ export async function publicRoutes(app: FastifyInstance) {
     reply.header('cache-control', 'no-cache');
   });
   app.get('/site', publicController.site);
+  await app.register(appManifestRoutes);
   app.get('/batches/:id', publicController.batch);
 
   /** Website enquiry form ("Book a free counselling session"). No account needed. */
